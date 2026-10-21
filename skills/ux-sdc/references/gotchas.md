@@ -110,11 +110,32 @@ Equally, **neither attribute needs a companion**:
 </head>
 ```
 
-The function only emits a marker string; the response listener does the real work. Confirm with `curl -s http://localhost:8000/ | grep __UX_TWIG_COMPONENT_ASSETS__` — if the marker is still in the output, the listener never ran; if neither the marker nor any `<link>` is there, the template never called the function.
+The function only emits a marker string; the response listener does the real work. From 1.0, in debug, a full HTML page (one with `</head>`) that renders components with assets but has no marker logs a warning on the `ux_sdc` channel:
+
+> The page "/shop" renders components with assets (UI/Alert/Alert.css, …), but has no "<!-- __UX_TWIG_COMPONENT_ASSETS__ -->" placeholder, so none of them is loaded. Call {{ render_component_assets() }} inside the <head> of the base layout.
+
+Fragments without a `<head>` (Turbo Frames, htmx partials, Live re-renders) are not reported. Without debug nothing is logged. Confirm with `curl -s http://localhost:8000/ | grep __UX_TWIG_COMPONENT_ASSETS__` — if the marker is still in the output, the listener never ran; if neither the marker nor any `<link>` is there, the template never called the function.
 
 ### Sub-request or non-HTML response
 
 HTML rewriting is skipped unless `$event->isMainRequest()`. A placeholder rendered inside an ESI/`render()` sub-request is never replaced. Put it in the main layout.
+
+### Component outside ux_components_dir
+
+Single-directory components are supported **inside `ux_components_dir`** — the one directory the bundle registers as both a Twig path and an AssetMapper path. A co-located file is addressed by its path relative to a Twig path; a file outside every Twig path has no such name and is **left out**. The common non-SDC layout hits this:
+
+```text
+src/Twig/Components/Alert.php
+src/Twig/Components/Alert.css   ❌ not loaded: src/Twig/Components is no Twig path
+```
+
+From 1.0, in debug, each such file logs a warning:
+
+> Component "App\Twig\Components\Alert": "/app/src/Twig/Components/Alert.css" next to the class is outside every Twig path (/app/src_component, /app/templates), so it is not loaded with the component. Move the component into the directory configured as "ux_sdc.ux_components_dir", or reference the file by its AssetMapper logical path with #[Asset].
+
+(A template gets the same warning, pointing at the `template` argument of `#[AsTwigComponent]`.) With `metadata_cache: true` the files are resolved at build time, when there is no logger yet: the warning goes to `var/cache/<env>/*Compiler.log` (debug containers only), shown in the profiler under *Logs › Container*. Fix: move the component into `ux_components_dir`, or keep it and declare the asset explicitly with a path AssetMapper knows (`#[Asset(path: 'styles/alert.css')]` for `assets/styles/alert.css`). Before 1.0 the file was registered under its bare name (`Alert.css`) and produced a 404 without any message.
+
+A file under another Twig path (`templates/`) resolves relative to it — fine for a template, but a CSS/JS file resolved that way only loads if the directory is also an AssetMapper path. Not a supported layout.
 
 ### Filename does not match the class
 
@@ -155,7 +176,7 @@ The registry is filled at render time. A component behind a false condition cont
 
 ## Template Not Found / Wrong Template
 
-Template mapping needs the `.html.twig` to resolve to a path **relative to a known Twig root**. `ComponentMetadataResolver::findShortestRelativePath()` checks `%kernel.project_dir%/src_component`, `twig.default_path`, `ux_sdc.ux_components_dir` (plus every configured `twig.paths` entry at build time) and picks the shortest match. A component directory outside all of them gets no template override and falls back to the UX TwigComponent default of `template_directory` + name.
+Template mapping needs the `.html.twig` to resolve to a path **relative to a known Twig root**. `ComponentMetadataResolver` checks `%kernel.project_dir%/src_component`, `twig.default_path`, `ux_sdc.ux_components_dir` and every configured `twig.paths` entry (since 1.0 in both pipelines; before, `twig.paths` only at build time) and picks the shortest match. A component directory outside all of them gets no template override and falls back to the UX TwigComponent default of `template_directory` + name — in debug with a warning (see [Component outside ux_components_dir](#component-outside-ux_components_dir)). A `twig.paths` entry with a namespace (`'%kernel.project_dir%/lib': Lib`) still yields a name without the `@Lib/` prefix; keep components in `ux_components_dir`.
 
 If a component renders the wrong template, two roots probably overlap and the "shortest path" is ambiguous — flatten the Twig path configuration.
 
@@ -324,9 +345,17 @@ php bin/console cache:clear
 
 Any "works in dev, not in prod" asset report starts here.
 
+### sdc_metadata.php missing at runtime
+
+With `metadata_cache` on, the container build always writes `%kernel.cache_dir%/sdc_metadata.php`. If it is not there when a page renders — the cache was warmed on a build machine and the file did not make it into the artefact, or the runtime cache directory differs from the build one (`APP_CACHE_DIR`, `getCacheDir()` override) — every component renders without CSS/JS. From 1.0 this logs an **error in every environment**, debug or not (pages are still delivered, no exception):
+
+> The component metadata cache "/app/var/cache/prod/sdc_metadata.php" does not exist, so no component gets its CSS, JS or co-located template. The file is written when the container is compiled: run "bin/console cache:warmup" where the application runs (or ship the file with the rest of the cache), and make sure the runtime cache directory is the one the container was built with (e.g. the same APP_CACHE_DIR).
+
+Before 1.0 the registry silently treated the missing file as "no metadata".
+
 ### SdcMetadataRegistry is empty without the metadata cache
 
-`ux_sdc.metadata_cache` decides, not the environment name. With `false` — and with the default `auto` whenever `kernel.debug` is on — `AssetComponentCompilerPass` deletes `sdc_metadata.php` and `SdcExtension` removes `ComponentRenderListener`, so the registry returns `null` for every component. Code or tests that read the registry need the cache on:
+`ux_sdc.metadata_cache` decides, not the environment name. With `false` — and with the default `auto` whenever `kernel.debug` is on — `AssetComponentCompilerPass` deletes `sdc_metadata.php` and `SdcExtension` removes `ComponentRenderListener`, so the registry returns `[]` from `getAssets()` and `null` from `getTemplate()` for every component (before 1.0: `null` from `getMetadata()`). Code or tests that read the registry need the cache on:
 
 ```yaml
 # config/packages/test/ux_sdc.yaml
@@ -338,7 +367,7 @@ A `test` environment with debug on (Symfony's default) is affected from 1.0 on; 
 
 ### Runtime resolution caches per class per process
 
-`DevComponentRenderListener` caches what it resolved by component for the life of the PHP process. Under PHP-FPM that is one request, so a file created mid-request is not seen until the next one. Under a long-running worker (FrankenPHP worker mode, RoadRunner) a new file is not seen until the worker restarts.
+`ComponentMetadataResolver` caches what it resolved per class for the life of the PHP process (so each "outside every Twig path" warning is logged once per process, too). Under PHP-FPM that is one request, so a file created mid-request is not seen until the next one. Under a long-running worker (FrankenPHP worker mode, RoadRunner) a new file is not seen until the worker restarts.
 
 ---
 
@@ -442,7 +471,13 @@ php bin/console debug:config stimulus
 php bin/console debug:event-dispatcher kernel.response
 php bin/console debug:container --tag=kernel.event_listener | grep Sdc
 
+# What did the bundle log? (channel ux_sdc with Monolog; warnings in debug only)
+grep -E 'outside every Twig path|placeholder|metadata cache' var/log/dev.log
+# ... and at build time, with metadata_cache: true in debug (also profiler > Logs > Container)
+grep AssetComponentCompilerPass var/cache/dev/*Compiler.log
+
 # What did the compiler pass actually record? (metadata_cache on only)
+# [FQCN => ['assets' => [...], 'template' => ?string]]
 cat var/cache/prod/sdc_metadata.php
 
 # Did a co-located --action controller register its route?
@@ -456,7 +491,9 @@ php bin/console lint:container
 |---|---|
 | `another component already has this name` | Two component attributes stacked on one class |
 | Marker visible in HTML source | Response listener skipped (sub-request, or body rewritten later) |
-| No marker, no `<link>` | `render_component_assets()` not called |
+| No marker, no `<link>` | `render_component_assets()` not called (debug log: *has no "…" placeholder*) |
+| Debug log: *outside every Twig path* | Component lives outside `ux_components_dir`; move it or use `#[Asset]` |
+| Error log: *component metadata cache … does not exist* | Cache not warmed where the app runs, or a different runtime cache dir |
 | Works in dev, not prod | Stale `sdc_metadata.php` → `cache:clear` |
 | `LogicException: Component namespace is not set` | Missing `implements ComponentNamespaceInterface` |
 | Component not found by Twig | `component_namespace` null, or PSR-4 mismatch |

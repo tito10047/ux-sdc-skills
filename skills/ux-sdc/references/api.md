@@ -181,10 +181,27 @@ Deduplication key is `path|type` plus a serialisation of `attributes` when non-e
 ### SdcMetadataRegistry
 
 ```php
-public function getMetadata(string $componentFccn): array|string|null;
+/** @return list<array{path: string, type: string, priority: int, attributes: array}> */
+public function getAssets(string $class): array;   // [] when none
+
+public function getTemplate(string $class): ?string; // Twig name of the co-located template
 ```
 
-Keys in the generated cache are FQCNs: `App\Component\UI\Alert\Alert` → asset array, and `App\Component\UI\Alert\Alert_template` → the relative template path (a string). Backed by `%kernel.cache_dir%/sdc_metadata.php`; returns `null` for unknown keys and for everything when the file is absent (which is always the case with `metadata_cache: false`, the default in debug).
+Backed by `%kernel.cache_dir%/sdc_metadata.php`, shaped `[FQCN => ['assets' => [...], 'template' => ?string]]`. Unknown classes, and every class with `metadata_cache: false` (the default in debug), give `[]` / `null`. With the cache on and the file missing it logs an error (see [gotchas](gotchas.md#sdc_metadataphp-missing-at-runtime)) instead of failing.
+
+Since 1.0. Before 1.0 there was a single `getMetadata(string $componentFccn): array|string|null`, with the template under a `<FQCN>_template` key.
+
+### ComponentMetadataResolver
+
+```php
+public function resolve(string $class): ComponentMetadata; // readonly $assets, ?string $template
+```
+
+Since 1.0 (before: `resolveMetadata($class, $componentName, &$allMetadata)`). Results are cached per class for the life of the process. A co-located file outside every Twig path is left out and, in debug, logged as a warning.
+
+### Logging
+
+The bundle logs through the optional `logger` service, on the `ux_sdc` channel with MonologBundle. Messages use PSR-3 placeholders (`{component}`, `{file}`, `{path}`, …) and say what to change. See the [debugging checklist](gotchas.md#debugging-checklist).
 
 ---
 
@@ -192,7 +209,8 @@ Keys in the generated cache are FQCNs: `App\Component\UI\Alert\Alert` → asset 
 
 | Phase | Hook | What happens |
 |---|---|---|
-| Container build (`metadata_cache` true) | `AssetComponentCompilerPass` | Scans `twig.component`-tagged services, resolves metadata, dumps `sdc_metadata.php` |
+| Container build (always) | `AssetComponentCompilerPass` | Collects the Twig paths (`twig.paths` included) and hands them to the runtime `ComponentMetadataResolver` |
+| Container build (`metadata_cache` true) | `AssetComponentCompilerPass` | Scans `twig.component`-tagged services, resolves metadata, dumps `sdc_metadata.php`; files it has to leave out go to the container compiler log |
 | Container build (`metadata_cache` false) | `AssetComponentCompilerPass` | Deletes a leftover `sdc_metadata.php` and returns |
 | `kernel.controller` | both render listeners | Inject namespace into `ComponentNamespaceInterface` controllers |
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
@@ -351,9 +369,10 @@ Integration tests boot a kernel with the bundle and read the registry directly:
 
 ```php
 $metadataRegistry = $container->get(SdcMetadataRegistry::class);
-$assets = $metadataRegistry->getMetadata(Alert::class);
+$assets = $metadataRegistry->getAssets(Alert::class);
 
-$this->assertSame('Alert.css', $assets[0]['path']);
+$this->assertSame('UI/Alert/Alert.css', $assets[0]['path']);
+$this->assertSame('UI/Alert/Alert.html.twig', $metadataRegistry->getTemplate(Alert::class));
 $this->assertSame('css', $assets[0]['type']);
 ```
 

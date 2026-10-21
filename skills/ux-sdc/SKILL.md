@@ -220,7 +220,7 @@ class Search {}
 class Broken {}
 ```
 
-Template mapping and asset auto-discovery follow the class's **file location**, not which component attribute it carries — so a plain `#[AsLiveComponent]` inside `ux_components_dir` gets both for free.
+Template mapping and asset auto-discovery follow the class's **file location**, not which component attribute it carries — so a plain `#[AsLiveComponent]` inside `ux_components_dir` gets both for free. The flip side: co-located files are supported **only inside `ux_components_dir`**. A component left in `src/Twig/Components/` keeps working as a Twig component, but its sibling `Alert.css` is not loaded — from 1.0 a debug-mode warning says so (see [gotchas](references/gotchas.md#component-outside-ux_components_dir)).
 
 ## Naming
 
@@ -414,7 +414,7 @@ Because it *prepends* rather than appends, do not declare the same namespace aga
 
 - **Full API** (attributes and why one is enough, services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
 - **Patterns** (page-nesting convention, the `--action` page workflow, Stimulus outlets, design tokens by priority, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
-- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, unregistered `--action` routes, Stimulus controller paths, outlet name mangling, stale prod cache, asset map leakage, Live AJAX, debugging checklist): [references/gotchas.md](references/gotchas.md)
+- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, unregistered `--action` routes, Stimulus controller paths, outlet name mangling, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
 
 ## See Also
 
