@@ -516,6 +516,6 @@ Steps:
 3. Remove the `@import` of the old stylesheet from `app.scss`/`app.css`. This is the step people forget — leave it in and the CSS ships globally *and* per component.
 4. Update the tag: `<twig:Alert />` → `<twig:UI:Alert:Alert />`, or keep the short tag with `#[AsSdcComponent('Alert')]`.
 5. If the old Stimulus controller was referenced as `data-controller="alert"`, move it next to the class as `Alert_controller.js` and switch the template to `{{ controller }}` — the identifier is now `UI--Alert--Alert` (before 1.0 the class also needs `implements ComponentNamespaceInterface` + `use Stimulus`).
-6. `php bin/console debug:twig-component` to confirm the name, then `debug:asset-map | grep Alert` to confirm the CSS is mapped and the template is not.
+6. `php bin/console debug:sdc Alert` (1.0+) to confirm the name, the co-located template, the mapped CSS and the controller in one go; before 1.0, `debug:twig-component` for the name, then `debug:asset-map | grep Alert` to confirm the CSS is mapped and the template is not.
 
 Migrate leaf components (`UI/`) first: they have the fewest inbound references, and each one you move shrinks the global stylesheet.

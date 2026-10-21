@@ -112,6 +112,7 @@ implements ComponentNamespaceInterface Lets the bundle inject the namespace (bef
 {{ sdc_loader_controller }}            Global: the bundle's loader controller name
 make:sdc-component UI:Alert            Scaffold a component directory
 make:sdc-component Page:Home --action  Scaffold a page plus its co-located route
+debug:sdc [name] [--strict]            What each component gets, and what keeps it from loading (1.0+)
 ```
 
 ## Project Structure

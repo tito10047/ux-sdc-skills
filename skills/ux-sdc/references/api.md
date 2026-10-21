@@ -189,23 +189,25 @@ Deduplication key is `path|type` plus a serialisation of `attributes` when non-e
 ### SdcMetadataRegistry
 
 ```php
-/** @return list<array{path: string, type: string, priority: int, attributes: array}> */
+/** @return list<array{path: string, type: string, priority: int, attributes: array, source: string}> */
 public function getAssets(string $class): array;   // [] when none
 
 public function getTemplate(string $class): ?string; // Twig name of the co-located template
+
+public function getComponentMetadata(string $class): ComponentMetadata; // all of it, problems included
 ```
 
-Backed by `%kernel.cache_dir%/sdc_metadata.php`, shaped `[FQCN => ['assets' => [...], 'template' => ?string]]`. Unknown classes, and every class with `metadata_cache: false` (the default in debug), give `[]` / `null`. With the cache on and the file missing it logs an error (see [gotchas](gotchas.md#sdc_metadataphp-missing-at-runtime)) instead of failing.
+Backed by `%kernel.cache_dir%/sdc_metadata.php`, shaped `[FQCN => ['assets' => [...], 'template' => ?string, 'problems' => [...]]]`; `source` of an asset is `discovered`, `#[Asset]` or `#[AsSdcComponent]`. Use `bin/console debug:sdc` to read it rather than the file. Unknown classes, and every class with `metadata_cache: false` (the default in debug), give `[]` / `null`. With the cache on and the file missing it logs an error (see [gotchas](gotchas.md#sdc_metadataphp-missing-at-runtime)) instead of failing.
 
 Since 1.0. Before 1.0 there was a single `getMetadata(string $componentFccn): array|string|null`, with the template under a `<FQCN>_template` key.
 
 ### ComponentMetadataResolver
 
 ```php
-public function resolve(string $class): ComponentMetadata; // readonly $assets, ?string $template
+public function resolve(string $class): ComponentMetadata; // readonly $assets, ?string $template, $problems
 ```
 
-Since 1.0 (before: `resolveMetadata($class, $componentName, &$allMetadata)`). Results are cached per class for the life of the process. The template gets its Twig name (relative to its Twig path, `@ns/`-prefixed for a namespaced one; the main namespace wins), CSS/JS their AssetMapper logical path (relative to their AssetMapper path, namespace-prefixed). A co-located template outside every Twig path, or CSS/JS outside every AssetMapper path, is left out and, in debug, logged as a warning. For a component registered with an explicit template, `template` is `null` and the co-located one is not looked up.
+Since 1.0 (before: `resolveMetadata($class, $componentName, &$allMetadata)`). Results are cached per class for the life of the process. The template gets its Twig name (relative to its Twig path, `@ns/`-prefixed for a namespaced one; the main namespace wins), CSS/JS their AssetMapper logical path (relative to their AssetMapper path, namespace-prefixed). A co-located template outside every Twig path, or CSS/JS outside every AssetMapper path, is left out and recorded in `ComponentMetadata::$problems` (PSR-3 message + context, `getProblemMessages()` interpolated) — what `debug:sdc` shows — and, in debug, logged as a warning. For a component registered with an explicit template, `template` is `null` and the co-located one is not looked up.
 
 Constructor (wired by the bundle; `AssetComponentCompilerPass` fills the roots in):
 
@@ -222,7 +224,11 @@ new ComponentMetadataResolver(
 
 ### Logging
 
-The bundle logs through the optional `logger` service, on the `ux_sdc` channel with MonologBundle. Messages use PSR-3 placeholders (`{component}`, `{file}`, `{path}`, …) and say what to change. See the [debugging checklist](gotchas.md#debugging-checklist).
+The bundle logs through the optional `logger` service, on the `ux_sdc` channel with MonologBundle. Messages use PSR-3 placeholders (`{component}`, `{file}`, `{path}`, …) and say what to change. In debug: a file next to a class outside every Twig/AssetMapper path, a page without the placeholder, and (1.0+) a component asset path the asset map does not know — URLs (`https://…`, `//…`, `/…`, `data:`) are linked as they are on purpose and not reported. See the [debugging checklist](gotchas.md#debugging-checklist).
+
+### debug:sdc
+
+`php bin/console debug:sdc [name] [--format=txt|json] [--strict]` (1.0+) — every class-based component with its template (origin `co-located`, `explicit`, `method`, `default`), assets (logical path, public path, type, source), `{{ controller }}` name and whether StimulusBundle maps it, routes of controllers in the class's namespace, and `problems`. `name` matches a component name or class exactly, else as a case-insensitive substring; a single match prints a detail table. Exit code 0 like other `debug:*` commands; `--strict` returns 1 when any problem is found. Anonymous components and props: `debug:twig-component`.
 
 ---
 

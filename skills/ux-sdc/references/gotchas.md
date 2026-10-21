@@ -133,7 +133,7 @@ From 1.0, in debug, each such file logs a warning:
 
 > Component "App\Twig\Components\Alert": "/app/src/Twig/Components/Alert.css" next to the class is outside every AssetMapper path (/app/assets, /app/src_component), so it is not loaded with the component. Move the component into the directory configured as "ux_sdc.ux_components_dir", add its directory to "framework.asset_mapper.paths", or reference the file by its AssetMapper logical path with #[Asset].
 
-(A template outside every Twig path gets a similar warning, *outside every Twig path*, pointing at the `template` argument of `#[AsTwigComponent]`. Before 1.0 both kinds of file were named relative to a Twig path.) With `metadata_cache: true` the files are resolved at build time, when there is no logger yet: the warning goes to `var/cache/<env>/*Compiler.log` (debug containers only), shown in the profiler under *Logs › Container*. Fix: move the component into `ux_components_dir`, or keep it and declare the asset explicitly with a path AssetMapper knows (`#[Asset(path: 'styles/alert.css')]` for `assets/styles/alert.css`). Before 1.0 the file was registered under its bare name (`Alert.css`) and produced a 404 without any message.
+`debug:sdc` lists the same problems for the component, in either pipeline. (A template outside every Twig path gets a similar warning, *outside every Twig path*, pointing at the `template` argument of `#[AsTwigComponent]`. Before 1.0 both kinds of file were named relative to a Twig path.) With `metadata_cache: true` the files are resolved at build time, when there is no logger yet: the warning goes to `var/cache/<env>/*Compiler.log` (debug containers only), shown in the profiler under *Logs › Container*. Fix: move the component into `ux_components_dir`, or keep it and declare the asset explicitly with a path AssetMapper knows (`#[Asset(path: 'styles/alert.css')]` for `assets/styles/alert.css`). Before 1.0 the file was registered under its bare name (`Alert.css`) and produced a 404 without any message.
 
 A directory of your own works when it is **both** a Twig path and an AssetMapper path. Each kind of path names files with its own namespace — they are independent:
 
@@ -177,7 +177,7 @@ Auto-discovery is controlled by `ux_sdc.auto_discovery`, not by the presence of 
 
 ### Unknown asset type
 
-An `#[Asset]` without `type` is a stylesheet when its path ends in `.css` and a **script for anything else**: `#[Asset('fonts/x.woff2')]` renders `<script src="/assets/fonts/x-….woff2">` plus a `Link: …; rel="preload"; as="script"` header. An explicit type other than `css` / `js` (`type: 'font'`) drops the asset silently. Load fonts and images from CSS instead.
+An `#[Asset]` without `type` is a stylesheet when its path ends in `.css` and a **script for anything else**: `#[Asset('fonts/x.woff2')]` renders `<script src="/assets/fonts/x-….woff2">` plus a `Link: …; rel="preload"; as="script"` header. An explicit type other than `css` / `js` (`type: 'font'`) drops the asset silently (from 1.0, `debug:sdc` flags it). Load fonts and images from CSS instead.
 
 ### Component never rendered
 
@@ -337,7 +337,7 @@ With `metadata_cache` on — the default whenever debug is off — all discovery
 php bin/console cache:clear
 ```
 
-Any "works in dev, not in prod" asset report starts here.
+Any "works in dev, not in prod" asset report starts here. From 1.0, `APP_ENV=prod php bin/console debug:sdc <Component>` shows what the cache holds for the component: a co-located file missing from its row was added after the build.
 
 ### sdc_metadata.php missing at runtime
 
@@ -465,8 +465,16 @@ Run `php bin/console lint:container` after changing SDC configuration — it is 
 
 ## Debugging Checklist
 
+Start with `debug:sdc` (ux-sdc 1.0+). It lists every component as the bundle renders it — template and where it comes from, CSS/JS with public paths and where each was declared, the `{{ controller }}` name and whether StimulusBundle has it, routes of the controllers next to the class — and flags (⚠) what keeps a part from loading: a file outside every Twig/AssetMapper path, an asset path the asset map does not know, an asset type other than `css`/`js`, a missing template, a template using `{{ controller }}` without such a controller. It reads the metadata the pages use, so `APP_ENV=prod php bin/console debug:sdc` shows the build-time cache — and whether it is stale.
+
 ```bash
-# Is the component registered, and under what name?
+# What does each component get, and what is wrong with it? (1.0+)
+php bin/console debug:sdc
+php bin/console debug:sdc Alert            # name or class, or part of it: one match = details
+php bin/console debug:sdc --format=json    # for scripts
+php bin/console debug:sdc --strict         # exit 1 on a problem, for CI
+
+# Is the component registered, and under what name? Its props, anonymous components:
 php bin/console debug:twig-component
 
 # Is the CSS a mapped asset? Are templates leaking?
@@ -479,13 +487,13 @@ php bin/console debug:config stimulus
 php bin/console debug:event-dispatcher kernel.response
 php bin/console debug:container --tag=kernel.event_listener | grep Sdc
 
-# What did the bundle log? (channel ux_sdc with Monolog; warnings in debug only)
-grep -E 'outside every (Twig|AssetMapper) path|placeholder|metadata cache' var/log/dev.log
+# What did the bundle log while rendering? (channel ux_sdc with Monolog; warnings in debug only)
+grep -E 'outside every (Twig|AssetMapper) path|placeholder|not in the asset map|metadata cache' var/log/dev.log
 # ... and at build time, with metadata_cache: true in debug (also profiler > Logs > Container)
 grep AssetComponentCompilerPass var/cache/dev/*Compiler.log
 
-# What did the compiler pass actually record? (metadata_cache on only)
-# [FQCN => ['assets' => [...], 'template' => ?string]]
+# Before 1.0 there is no debug:sdc: read what the compiler pass recorded (metadata_cache on only)
+# [FQCN => [asset, ...], 'FQCN_template' => 'name']
 cat var/cache/prod/sdc_metadata.php
 
 # Did a co-located --action controller register its route?
@@ -501,8 +509,9 @@ php bin/console lint:container
 | Marker visible in HTML source | Response listener skipped (sub-request, or body rewritten later) |
 | No marker, no `<link>` | `render_component_assets()` not called (debug log: *has no "…" placeholder*) |
 | Debug log: *outside every Twig path* / *outside every AssetMapper path* | Component lives outside `ux_components_dir`; move it, make its directory a Twig + AssetMapper path, or use `#[Asset]` |
+| Debug log: *is not in the asset map* (or ⚠ in `debug:sdc`) | Typo in an `#[Asset]`/`#[AsSdcComponent]` path, or a file AssetMapper does not serve; use the logical path from `debug:asset-map`, or a URL |
 | Error log: *component metadata cache … does not exist* | Cache not warmed where the app runs, or a different runtime cache dir |
-| Works in dev, not prod | Stale `sdc_metadata.php` → `cache:clear` |
+| Works in dev, not prod | Stale `sdc_metadata.php` → `cache:clear`; `APP_ENV=prod php bin/console debug:sdc` shows what prod has |
 | `LogicException: Component namespace is not set` | `use Stimulus` without `implements ComponentNamespaceInterface` |
 | `Variable "controller" does not exist` | Class outside `component_namespace`, or no `component_namespace`; before 1.0, no `Stimulus` trait |
 | Component not found by Twig | `component_namespace` null, or PSR-4 mismatch |
