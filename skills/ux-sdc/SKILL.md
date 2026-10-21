@@ -36,7 +36,9 @@ It is an *organisational and asset-delivery* layer, not a rendering layer. Rende
 composer require tito10047/ux-sdc
 ```
 
-Register the bundle (Flex does this automatically):
+A Flex recipe (`tito10047/ux-sdc` 1.0) is proposed to `symfony/recipes-contrib`. Once it is merged — and with `extra.symfony.allow-contrib: true` — it registers the bundle, creates `config/packages/ux_sdc.yaml` (`src_component/` ↔ `App\Component`), `config/routes/ux_sdc.yaml` (`type: ux_sdc` route import) and `src_component/`, and adds `{{ render_component_assets() }}` after `{{ importmap('app') }}` in `templates/base.html.twig`. Flex itself enables the loader controller in `assets/controllers.json`. **What the recipe cannot do**, and prints: the Composer PSR-4 entry (step 1, `composer.json` only) and, for Live Components / Turbo, the loader on `<body>` (step 4).
+
+When helping with a setup, check what is already there (`config/packages/ux_sdc.yaml`, `symfony.lock` entry `tito10047/ux-sdc`, the line in `base.html.twig`) before adding anything: a second `render_component_assets()` is harmless (assets go to the first placeholder) but noise. Without Flex or before the recipe is available, do all steps below by hand, starting with the bundle:
 
 ```php
 // config/bundles.php
@@ -87,7 +89,7 @@ Without this call nothing is ever injected — see [Gotchas](references/gotchas.
 
 From ux-sdc 1.0 the bundle adds `ux_components_dir` to StimulusBundle's controller paths *next to* yours, so `assets/controllers/` keeps working with no `stimulus.yaml` (opt out: `ux_sdc.stimulus: false`). Before 1.0, declare `assets/controllers` yourself — see [gotchas](references/gotchas.md#component-controllers-and-assetscontrollers).
 
-### 4. (LiveComponent only) Add the loader controller
+### 4. (Live Components and Turbo Frames/Streams only) Add the loader controller
 
 ```twig
 <body {{ stimulus_controller(sdc_loader_controller) }}>

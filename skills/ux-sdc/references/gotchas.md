@@ -366,7 +366,7 @@ controllers:
     resource: routing.controllers
 ```
 
-`routing.controllers` covers them because the bundle registers every class under `component_namespace` as an autoconfigured service, which tags a `#[Route]` class `routing.controller`. An app on 6.4–7.3, or one whose `routes.yaml` still imports `../src/Controller/` by path, needs the `ux_sdc` file. `make:sdc-component --action` prints it after generating.
+`routing.controllers` covers them because the bundle registers every class under `component_namespace` as an autoconfigured service, which tags a `#[Route]` class `routing.controller`. An app on 6.4–7.3, or one whose `routes.yaml` still imports `../src/Controller/` by path, needs the `ux_sdc` file. The Flex recipe (proposed to `symfony/recipes-contrib`) creates it on install; `make:sdc-component --action` prints it after generating.
 
 Still 404? `php bin/console debug:router app_homepage`. Then check `component_namespace` is set (without it the import loads nothing) and `ux_sdc.routing.enabled` is not `false` (that empties the import and keeps the classes out of `routing.controllers`; an explicit `resource: {path: ../src_component/, namespace: App\Component}, type: attribute` import still works). Before 1.0 there is no `ux_sdc` type: import the directory by path as above.
 
