@@ -19,7 +19,7 @@ This project uses [`tito10047/ux-sdc`](https://github.com/tito10047/ux-sdc) — 
 ## Key rules
 
 - `{{ render_component_assets() }}` must be in `<head>` of the main layout, or no asset is ever injected
-- `config/packages/stimulus.yaml` must declare `%kernel.project_dir%/assets/controllers`; the bundle's prepended `controller_paths` otherwise replaces that default and your own controllers stop loading
+- From 1.0 the bundle adds `ux_components_dir` to the Stimulus controller paths next to `assets/controllers`; no `stimulus.yaml` needed. Before 1.0, declare `%kernel.project_dir%/assets/controllers` in `config/packages/stimulus.yaml` or your own controllers stop loading
 - `use Stimulus;` requires `implements ComponentNamespaceInterface`, or `{{ controller }}` throws `LogicException`
 - Build Stimulus attributes from `{{ controller }}`: `data-action="click->{{ controller }}#toggle"`, `data-{{ controller }}-target="content"`
 - Stimulus **outlet** properties collapse `--` to `-` and need bracket access: `this['UI-Calendar-MonthOutlet']`, `this['hasUI-Calendar-MonthOutlet']`

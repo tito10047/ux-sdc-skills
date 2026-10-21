@@ -207,18 +207,11 @@ This is safe — template and asset discovery use the class's file location, not
 
 ## Stimulus Controllers
 
-### Controllers in assets/controllers/ stop working
+### Component controllers and assets/controllers/
 
-Installing the bundle silently disables every Stimulus controller in `assets/controllers/`.
+From 1.0 the bundle adds `ux_components_dir` to the controller paths StimulusBundle resolved from your configuration, so `assets/controllers/` (StimulusBundle's default, or whatever your `stimulus.yaml` lists) keeps working next to the component controllers. A directory you already list is not added twice; `ux_sdc.stimulus: false` opts out. `debug:config stimulus` shows only your own configuration — the component directory is not part of it.
 
-`SdcExtension::prepend()` calls `prependExtensionConfig('stimulus', ['controller_paths' => [uxComponentsDir]])`. StimulusBundle declares that node with `->defaultValue(['%kernel.project_dir%/assets/controllers'])`, and a Symfony default applies only when *no* config source sets the key. Setting it replaces the default outright:
-
-```
-WITHOUT config/packages/stimulus.yaml  ->  ['/app/src_component']
-WITH    config/packages/stimulus.yaml  ->  ['/app/src_component', '/app/assets/controllers']
-```
-
-Nothing errors. `data-controller="my-widget"` just never resolves. The fix is to declare the path yourself — prototyped array nodes append across config sources, so both survive:
+**Before 1.0** the bundle prepended `stimulus.controller_paths`, which suppressed StimulusBundle's default and silently unregistered every controller in `assets/controllers/`. The workaround was to list it yourself; after upgrading, a `stimulus.yaml` that only does this can go:
 
 ```yaml
 # config/packages/stimulus.yaml
@@ -226,8 +219,6 @@ stimulus:
     controller_paths:
         - '%kernel.project_dir%/assets/controllers'
 ```
-
-Verify with `php bin/console debug:config stimulus` — both directories must be listed. Any controller that worked before installing the bundle and stopped afterwards is this.
 
 ### Trait without interface
 
@@ -256,7 +247,7 @@ Two different mechanisms with one letter of difference in effect:
 | File | Mechanism | Result |
 |---|---|---|
 | `Alert.js` | SDC auto-discovery | `<script src>` injected into `<head>` |
-| `Alert_controller.js` | `stimulus.controller_paths` | Registered as a Stimulus controller, lazily loaded |
+| `Alert_controller.js` | Stimulus controller paths | Registered as a Stimulus controller, lazily loaded |
 
 Do not create both for the same behaviour, and do not expect `Alert_controller.js` to appear in `<head>` — it is loaded by the Stimulus loader on demand. If a Stimulus controller is not loading, the cause is `stimulus.enabled: false` or a missing `symfony/stimulus-bundle`, never SDC asset discovery.
 
@@ -463,7 +454,7 @@ php bin/console lint:container
 | Component not found by Twig | `component_namespace` null, or PSR-4 mismatch |
 | CSS missing only after a Live update | `sdc_loader_controller` not on `<body>` |
 | `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name |
-| Controllers in `assets/controllers/` never fire | Missing `config/packages/stimulus.yaml` |
+| Controllers in `assets/controllers/` never fire | ux-sdc < 1.0 without `assets/controllers` in `config/packages/stimulus.yaml` |
 | `--action` page 404s | Routes not loaded from `src_component/` |
 | `Unable to find template "layout.html.twig"` | Generated action template expects a `layout.html.twig` with a `content` block |
 | Templates visible under `/assets/` | ux-sdc < 1.0 without `excluded_patterns`, or `exclude_templates_from_asset_map: false` |

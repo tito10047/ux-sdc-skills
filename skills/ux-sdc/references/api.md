@@ -336,16 +336,11 @@ twig_component:
     defaults:
         'App\Component\':
             template_directory: ''
-
-stimulus:                     # only when stimulus.enabled and the extension exists
-    controller_paths:
-        - '<ux_components_dir>'
 ```
 
-Two consequences of prepending rather than appending:
+A consequence of prepending rather than appending: do not redeclare the same namespace under your own `twig_component.defaults`; your own value would fight the prepended one.
 
-- **`twig_component.defaults`** — do not redeclare the same namespace yourself; your own value would fight the prepended one.
-- **`stimulus.controller_paths`** — because the bundle sets this key, StimulusBundle's default `%kernel.project_dir%/assets/controllers` no longer applies, and your own controllers stop being registered. You must declare that path in `config/packages/stimulus.yaml`; prototyped array nodes append across config sources, so both end up in the list.
+`stimulus.controller_paths` is **not** prepended. With `stimulus.enabled` (default) and StimulusBundle on AssetMapper, a compiler pass appends `<ux_components_dir>` to the paths StimulusBundle resolved from your config — its `%kernel.project_dir%/assets/controllers` default included — unless you already list it, and skips it while the directory does not exist. `debug:config stimulus` therefore shows only your own paths. Before 1.0 the key was prepended, which dropped that default; see [gotchas](gotchas.md#component-controllers-and-assetscontrollers).
 
 ---
 

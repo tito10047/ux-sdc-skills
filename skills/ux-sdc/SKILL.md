@@ -82,16 +82,9 @@ Run `composer dump-autoload` after editing `composer.json`.
 
 Without this call nothing is ever injected — see [Gotchas](references/gotchas.md).
 
-### 3. Re-declare your own Stimulus controller path
+### 3. Stimulus controllers live in both places
 
-**Required, and easy to miss.** The bundle prepends `stimulus.controller_paths` with `ux_components_dir`. Because that node's default (`%kernel.project_dir%/assets/controllers`) only applies when *nobody* sets the key, supplying it drops the default — and every controller in `assets/controllers/` silently stops being registered. Create the file so both paths are present:
-
-```yaml
-# config/packages/stimulus.yaml
-stimulus:
-    controller_paths:
-        - '%kernel.project_dir%/assets/controllers'
-```
+From ux-sdc 1.0 the bundle adds `ux_components_dir` to StimulusBundle's controller paths *next to* yours, so `assets/controllers/` keeps working with no `stimulus.yaml` (opt out: `ux_sdc.stimulus: false`). Before 1.0, declare `assets/controllers` yourself — see [gotchas](references/gotchas.md#component-controllers-and-assetscontrollers).
 
 ### 4. (LiveComponent only) Add the loader controller
 
@@ -262,7 +255,7 @@ class Alert {}
 
 Paths are **AssetMapper logical paths**, resolved through `AssetMapperInterface::getAsset()`. Higher `priority` renders earlier; the default is `0`.
 
-`Alert_controller.js` is deliberately *not* an injected asset. It is picked up as a Stimulus controller because `ux_components_dir` is registered in `stimulus.controller_paths`. That split is the point of the bundle's "no phantom controllers" claim: CSS arrives via the registry, Stimulus behaviour via the Stimulus loader, and neither needs an empty controller file just to `import` a stylesheet.
+`Alert_controller.js` is deliberately *not* an injected asset. It is picked up as a Stimulus controller because the bundle registers `ux_components_dir` as a Stimulus controller path. That split is the point of the bundle's "no phantom controllers" claim: CSS arrives via the registry, Stimulus behaviour via the Stimulus loader, and neither needs an empty controller file just to `import` a stylesheet.
 
 ## Asset Injection
 
@@ -395,9 +388,9 @@ ux_sdc:
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'
 ```
 
-Given `component_namespace`, the bundle prepends config for you: Twig paths for `ux_components_dir` (unnamed and as `@component`), the directory in `framework.asset_mapper.paths`, `twig_component.defaults` with `template_directory: ''`, and the directory in `stimulus.controller_paths`.
+Given `component_namespace`, the bundle prepends config for you: Twig paths for `ux_components_dir` (unnamed and as `@component`), the directory in `framework.asset_mapper.paths`, and `twig_component.defaults` with `template_directory: ''`. The Stimulus controller path is not prepended: a compiler pass appends `ux_components_dir` to the paths StimulusBundle resolved from your config, so its `assets/controllers` default survives.
 
-Because it *prepends* rather than appends, two things are on you: do not declare the same namespace again under your own `twig_component.defaults`, and **do** declare `assets/controllers` in `config/packages/stimulus.yaml` — the bundle setting `controller_paths` suppresses StimulusBundle's default for it. Nothing is prepended for routing, so co-located `--action` controllers depend on your `config/routes.yaml`.
+Because it *prepends* rather than appends, do not declare the same namespace again under your own `twig_component.defaults`. Nothing is prepended for routing, so co-located `--action` controllers depend on your `config/routes.yaml`.
 
 ## Key Principles
 
@@ -413,7 +406,7 @@ Because it *prepends* rather than appends, two things are on you: do not declare
 
 - **Full API** (attributes and why one is enough, services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
 - **Patterns** (page-nesting convention, the `--action` page workflow, Stimulus outlets, design tokens by priority, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
-- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, unregistered `--action` routes, the lost `assets/controllers` path, outlet name mangling, stale prod cache, asset map leakage, Live AJAX, debugging checklist): [references/gotchas.md](references/gotchas.md)
+- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, unregistered `--action` routes, Stimulus controller paths, outlet name mangling, stale prod cache, asset map leakage, Live AJAX, debugging checklist): [references/gotchas.md](references/gotchas.md)
 
 ## See Also
 
