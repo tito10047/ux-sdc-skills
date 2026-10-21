@@ -252,6 +252,7 @@ Two independent mechanisms feed the same registry.
 #[AsSdcComponent(css: 'styles/alert.css', js: 'js/alert.js')]
 #[Asset(path: 'vendor/tooltip.css', priority: 10)]
 #[Asset(path: 'print.css', type: 'css', attributes: ['media' => 'print'])]
+#[Asset(path: 'Alert/Inter.woff2')]   // font: preloaded only (1.0+)
 class Alert {}
 ```
 
@@ -265,7 +266,7 @@ Paths are **AssetMapper logical paths**, resolved through `AssetMapperInterface:
 
 1. A component renders → the active render listener pushes its asset paths into `AssetRegistry` (deduplicated by path + type + attributes).
 2. On `kernel.response`, `AssetResponseListener` replaces the placeholder with `<link rel="stylesheet" data-turbo-track="dynamic">` (the attribute 1.0+, for Turbo Drive) / `<script src type="module">` tags, sorted by descending priority. From 1.0 **every** component script (discovered, `js:`, `#[Asset]`) is an ES module — it can `import` from the importmap and from files next to it, runs after parsing, in strict mode, with its own scope. Opt a classic script out with `#[Asset('…', attributes: ['type' => false])]` (UMD builds, scripts relying on globals); never `nomodule`, which modern browsers skip entirely. Before 1.0 every script was a classic `<script src>`, so a component script with `import` failed.
-3. It also adds `Link: <path>; rel=preload; as=style|script` headers for stylesheets and classic scripts so the browser starts fetching before it parses the HTML. Module scripts get none from 1.0 (`as=script` would double-download them; a `modulepreload` header would race the import map).
+3. It also adds `Link: <path>; rel=preload; as=style|script` headers for stylesheets and classic scripts so the browser starts fetching before it parses the HTML. Module scripts get none from 1.0 (`as=script` would double-download them; a `modulepreload` header would race the import map). From 1.0 an `#[Asset]` of type `font`/`image` (`.woff2`, `.avif`, … by extension) is only preloaded — `<link rel="preload" as="font" type="font/woff2" crossorigin>` plus the same `Link` header — so declare a component's font there instead of only relying on CSS discovering it late. An `#[Asset]` path whose extension tells no type (a URL like `…/css2?family=Inter`) needs an explicit `type`, or the build fails; before 1.0 it silently became a `<script>`.
 4. With `ux_sdc.csp_nonce_provider` set (1.0+), every injected tag gets the response's CSP nonce: `Tito10047\UX\Sdc\Csp\NelmioNonceProvider` for NelmioSecurityBundle's `csp` feature, or any service implementing `Csp\NonceProviderInterface`. Opt-in on purpose — a nonce in `script-src` makes browsers ignore `'unsafe-inline'`. Also pass it to `{{ importmap('app', {nonce: csp_nonce('script')}) }}`.
 
 If no component on the page declared assets, the placeholder is replaced with an empty string — it never leaks into the output.

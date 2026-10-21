@@ -79,11 +79,13 @@ use Tito10047\UX\Sdc\Attribute\Asset;
 
 #[Asset(
     path: null,        // AssetMapper logical path; REQUIRED in practice (see below)
-    type: null,        // 'css' | 'js'; inferred from the extension when null
+    type: null,        // 'css' | 'js' | 'font' | 'image' (Asset::CSS …); from the extension when null
     priority: 0,       // higher renders earlier
     attributes: [],    // extra HTML attributes on the <link> / <script> tag
 )]
 ```
+
+`type` (1.0+) is validated in the constructor: an unknown type, an empty path, or no `type` with a path whose extension is not one of `.css`, `.js`/`.mjs`, `.woff2`/`.woff`/`.ttf`/`.otf`, `.avif`/`.webp`/`.png`/`.jpg`/`.jpeg`/`.gif`/`.svg` throws `InvalidArgumentException`, which the resolver re-throws naming the component — the container build fails (or the render, with `metadata_cache: false`). The properties are read-only; `$type` is the type the asset loads as. `font` and `image` are preload-only: `<link rel="preload" as="font|image" type="<MIME of the extension>">` (+ `crossorigin` for a font, which browsers fetch in CORS mode) and the same `Link` header; never in `X-SDC-Assets`. Before 1.0 a path without `type` that was not `.css` became a script, and other types were dropped silently.
 
 `attributes` follow the Twig component convention — `true` renders a bare attribute, `false`/`null` leave it out — and override what the bundle sets itself. From 1.0 that is `type="module"` on every script and, with `csp_nonce_provider`, `nonce` on every tag: `'type' => false` makes a classic script, `'type' => 'text/javascript'` is kept as it is, `'nonce' => false` drops the nonce.
 
@@ -92,6 +94,7 @@ use Tito10047\UX\Sdc\Attribute\Asset;
 #[Asset(path: 'vendor/flatpickr.js', priority: 20)]
 #[Asset(path: 'print.css', type: 'css', attributes: ['media' => 'print'])]
 #[Asset(path: 'analytics.js', attributes: ['defer' => 'defer', 'async' => 'async'])]
+#[Asset(path: 'DatePicker/Inter.woff2')]                         // preloaded font (1.0+)
 class DatePicker {}
 ```
 
@@ -241,7 +244,7 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 
 ### debug:sdc
 
-`php bin/console debug:sdc [name] [--format=txt|json] [--strict]` (1.0+) — every component, anonymous ones included (`class: null`, template origin `anonymous`, no routes, no `controller`), with its template (origin `co-located`, `explicit`, `method`, `default`, `anonymous`), assets (logical path, public path, type, source), `{{ controller }}` name and whether StimulusBundle maps it, routes of controllers in the class's namespace, and `problems`. `name` matches a component name or class exactly, else as a case-insensitive substring; a single match prints a detail table. Exit code 0 like other `debug:*` commands; `--strict` returns 1 when any problem is found. The list of anonymous components is made when the container is built: one added since is listed after a rebuild (it renders with its assets before that with `metadata_cache: false`). Props and hooks: `debug:twig-component`.
+`php bin/console debug:sdc [name] [--format=txt|json] [--strict]` (1.0+) — every component, anonymous ones included (`class: null`, template origin `anonymous`, no routes, no `controller`), with its template (origin `co-located`, `explicit`, `method`, `default`, `anonymous`), assets (logical path, public path, type — `font`/`image` in a *Preload* column, 1.0+ — source), `{{ controller }}` name and whether StimulusBundle maps it, routes of controllers in the class's namespace, and `problems`. `name` matches a component name or class exactly, else as a case-insensitive substring; a single match prints a detail table. Exit code 0 like other `debug:*` commands; `--strict` returns 1 when any problem is found. The list of anonymous components is made when the container is built: one added since is listed after a rebuild (it renders with its assets before that with `metadata_cache: false`). Props and hooks: `debug:twig-component`.
 
 ---
 
@@ -257,7 +260,7 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
 | `PreRenderEvent` | both render listeners | Override the template with the co-located one (never an explicit `template:`); register assets; set `controller` (1.0+) |
 | `PreRenderEvent`, anonymous component (1.0+) | both render listeners | Register the assets next to the template (`$metadata->getTemplate()`); no template change, no `controller` |
-| `kernel.response` (priority 64) | `AssetResponseListener` | Replace placeholder + add `Link` preload headers (stylesheets and classic scripts; never module scripts, 1.0+), or, for fragments (Live, Turbo Frame/Stream, HTML without the placeholder), set `X-SDC-Assets` (1.0+; before: `X-SDC-Assets-CSS`/`-JS` for Live only). Asks the `csp_nonce_provider` for the nonces of the tags it injects; in debug, warns when the page's `<script type="importmap">` comes after the placeholder (1.0+) |
+| `kernel.response` (priority 64) | `AssetResponseListener` | Replace placeholder + add `Link` preload headers (stylesheets and classic scripts; never module scripts, 1.0+; fonts and images as `<link rel="preload">` + header, 1.0+), or, for fragments (Live, Turbo Frame/Stream, HTML without the placeholder), set `X-SDC-Assets` (1.0+; before: `X-SDC-Assets-CSS`/`-JS` for Live only). Asks the `csp_nonce_provider` for the nonces of the tags it injects; in debug, warns when the page's `<script type="importmap">` comes after the placeholder (1.0+) |
 
 Before 1.0, both listeners skipped anonymous components (no assets).
 

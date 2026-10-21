@@ -201,9 +201,13 @@ Renaming the class means renaming all four files. For a name you cannot change, 
 
 Auto-discovery is controlled by `ux_sdc.auto_discovery`, not by the presence of `#[Asset]`. Adding the attribute to "enable" discovery is a misconception; the attribute is only for assets that are *not* co-located.
 
-### Unknown asset type
+### Asset type: fonts, images, URLs without an extension
 
-An `#[Asset]` without `type` is a stylesheet when its path ends in `.css` and a **script for anything else**: `#[Asset('fonts/x.woff2')]` renders `<script src="/assets/fonts/x-….woff2">` plus a `Link: …; rel="preload"; as="script"` header. An explicit type other than `css` / `js` (`type: 'font'`) drops the asset silently (from 1.0, `debug:sdc` flags it). Load fonts and images from CSS instead.
+From 1.0 an `#[Asset]` is one of four types — `css`, `js`, `font`, `image` (`Asset::CSS` … `Asset::IMAGE`). Without `type`, the extension of the path tells it: `.css`; `.js`/`.mjs`; `.woff2`/`.woff`/`.ttf`/`.otf`; `.avif`/`.webp`/`.png`/`.jpg`/`.jpeg`/`.gif`/`.svg` (a URL's query string does not count). Fonts and images are **only preloaded** — `<link rel="preload" as="font" type="font/woff2" crossorigin>` / `as="image"` plus the same `Link` header — the component's CSS (`@font-face`, `url('./Inter.woff2')`) or `<img>` still uses them. They are not sent to fragments (`X-SDC-Assets`).
+
+A path that tells no type (`https://cdn.example.com/lib`, `https://fonts.googleapis.com/css2?family=Inter`) or an unknown `type` fails the container build — or the render with `metadata_cache: false` — with *An #[Asset] of the component "App\…" is invalid: …*. Declare it: `#[Asset('https://fonts.googleapis.com/css2?family=Inter', type: 'css')]`.
+
+Before 1.0: everything without `type` but `.css` was a **script** (`#[Asset('fonts/x.woff2')]` → `<script src="…woff2">` + `as="script"` preload), and any explicit type other than `css`/`js` dropped the asset silently. Load fonts from CSS there.
 
 ### Component never rendered
 
@@ -577,6 +581,7 @@ php bin/console lint:container
 | No marker, no `<link>` | `render_component_assets()` not called (debug log: *has no "…" placeholder*) |
 | Debug log: *outside every Twig path* / *outside every AssetMapper path* | Component lives outside `ux_components_dir`; move it, make its directory a Twig + AssetMapper path, or use `#[Asset]` |
 | Debug log: *is not in the asset map* (or ⚠ in `debug:sdc`) | Typo in an `#[Asset]`/`#[AsSdcComponent]` path, or a file AssetMapper does not serve; use the logical path from `debug:asset-map`, or a URL |
+| *An #[Asset] of the component "…" is invalid* (container build or render) | 1.0+: `#[Asset]` path without a known extension and no `type`, or `type` not `css`/`js`/`font`/`image` |
 | Error log: *component metadata cache … does not exist* | Cache not warmed where the app runs, or a different runtime cache dir |
 | Works in dev, not prod | Stale `sdc_metadata.php` → `cache:clear`; `APP_ENV=prod php bin/console debug:sdc` shows what prod has |
 | `LogicException: Component namespace is not set` | `use Stimulus` without `implements ComponentNamespaceInterface` |
