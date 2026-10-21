@@ -14,7 +14,7 @@ This project uses [`tito10047/ux-sdc`](https://github.com/tito10047/ux-sdc) — 
 - `component_namespace` and `ux_components_dir` are one PSR-4 pair, and `composer.json` must declare the same mapping
 - Component tags include every namespace level: `App\Component\Page\Homepage\Hero\Hero` → `<twig:Page:Homepage:Hero:Hero />`
 - `#[AsSdcComponent]` extends `#[AsTwigComponent]` — props, slots and hooks behave exactly as in Symfony UX
-- **Exactly one component attribute per class.** `#[AsSdcComponent]` needs no `#[AsTwigComponent]`, and `#[AsLiveComponent]` needs no `#[AsSdcComponent]`; stacking two fails the container with "another component already has this name". Use repeatable `#[Asset]` for extra assets on a Live component
+- **Exactly one component attribute per class.** `#[AsSdcComponent]` needs no `#[AsTwigComponent]`, and `#[AsLiveComponent]` needs no `#[AsSdcComponent]`; `#[AsLiveComponent]` stacked with `#[AsSdcComponent]` fails the container with "another component already has this name", and `#[AsTwigComponent]` next to `#[AsSdcComponent]` is redundant. Use repeatable `#[Asset]` for extra assets on a Live component
 
 ## Key rules
 

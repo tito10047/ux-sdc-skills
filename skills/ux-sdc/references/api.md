@@ -45,7 +45,7 @@ SdcComponent            attrs=[AsSdcComponent]         twig.component=YES
 LiveComponentWithAsset  attrs=[AsLiveComponent,Asset]  twig.component=YES
 ```
 
-Stacking two of them **breaks the container**, because each one registers the class as a component:
+Stacking `#[AsLiveComponent]` with `#[AsSdcComponent]` **breaks the container**, because each one registers the class as a component (`#[AsTwigComponent]` next to `#[AsSdcComponent]` is merely redundant on Symfony 8.1 — still, never stack):
 
 ```php
 #[AsSdcComponent]   // ❌
@@ -256,7 +256,7 @@ X-SDC-Assets-CSS: /assets/Search-a1b2c3.css,/assets/Alert-9f8e7d.css
 X-SDC-Assets-JS:  /assets/Search-d4e5f6.js
 ```
 
-The loader controller (`assets/controllers/sdc_loader_controller.js`, exposed to AssetMapper as `@tito10047/ux-sdc/sdc_loader_controller.js`) listens for `live:connect` on `document`, registers a `render:started` hook on the component, reads the headers off the response and appends any missing tag to `<head>`. Existence is tested with `href === path || href.endsWith(path)`, so digested paths dedupe correctly. Injected `<script>` tags get `defer`.
+The loader controller (`assets/controllers/sdc_loader_controller.js`, exposed to AssetMapper as `@tito10047/ux-sdc/sdc_loader_controller.js`) listens for `live:connect` / `live:disconnect` on `document` (capture phase), registers one `render:started` hook per component (removed again on `live:disconnect` and when the loader disconnects), reads the headers off the response and appends any missing tag to `<head>`. Existence is tested by resolving each path with `new URL(path, document.baseURI)` and comparing it exactly with the `href` / `src` of every `link[rel~="stylesheet"]` / `script[src]` in the document. Injected `<script>` tags get `async = false`, so they run in header order (= server priority order). The `attributes` of `#[Asset]` do not travel with the headers: an asset added this way is always a plain `<link>` / classic `<script>`. It has no dependency on `@symfony/ux-live-component`, so it is safe to register in an application without LiveComponent; with Flex it is enabled in `assets/controllers.json` on install.
 
 ---
 
@@ -358,7 +358,7 @@ ux_sdc:
 
 ### Configuration prepended into other bundles
 
-With `component_namespace` set, `SdcExtension::prepend()` contributes:
+`SdcExtension::prepend()` contributes the following; the `twig_component` part only with `component_namespace` set:
 
 ```yaml
 twig:
@@ -371,6 +371,8 @@ framework:
         paths:
             - '<ux_components_dir>'
             - '<bundle>/assets/controllers': '@tito10047/ux-sdc'
+        excluded_patterns:                  # unless exclude_templates_from_asset_map: false
+            - '<realpath of ux_components_dir>/*.twig'
 
 twig_component:
     defaults:

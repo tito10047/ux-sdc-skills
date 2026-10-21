@@ -198,7 +198,7 @@ class Alert
 
 ## Component Attributes
 
-Use **exactly one** component attribute per class. Each registers the component on its own; stacking two fails the container with *"another component already has this name"*.
+Use **exactly one** component attribute per class. `#[AsLiveComponent]` stacked with `#[AsSdcComponent]` fails the container with *"another component already has this name"*; `#[AsTwigComponent]` next to `#[AsSdcComponent]` is redundant (on Symfony 8.1 it happens to register once — do not rely on it).
 
 | Need | Attribute |
 |---|---|
@@ -392,7 +392,7 @@ ux_sdc:
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'
 ```
 
-Given `component_namespace`, the bundle prepends config for you: Twig paths for `ux_components_dir` (unnamed and as `@component`), the directory in `framework.asset_mapper.paths`, and `twig_component.defaults` with `template_directory: ''`. The Stimulus controller path is not prepended: a compiler pass appends `ux_components_dir` to the paths StimulusBundle resolved from your config, so its `assets/controllers` default survives.
+The bundle prepends config for you: Twig paths for `ux_components_dir` (unnamed and as `@component`), the directory in `framework.asset_mapper.paths` (its `*.twig` files excluded), and — given `component_namespace` — `twig_component.defaults` with `template_directory: ''`. The Stimulus controller path is not prepended: a compiler pass appends `ux_components_dir` to the paths StimulusBundle resolved from your config, so its `assets/controllers` default survives.
 
 Because it *prepends* rather than appends, do not declare the same namespace again under your own `twig_component.defaults`. Nothing is prepended for routing, so co-located `--action` controllers depend on your `config/routes.yaml`.
 

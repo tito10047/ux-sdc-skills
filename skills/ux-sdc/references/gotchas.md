@@ -62,7 +62,7 @@ To avoid the mangling entirely, give the *referenced* controller an all-lowercas
 
 ## Two Component Attributes on One Class
 
-Each of `#[AsSdcComponent]`, `#[AsTwigComponent]` and `#[AsLiveComponent]` registers the class as a component on its own. Stacking two makes the container fail at build time:
+Each of `#[AsSdcComponent]`, `#[AsTwigComponent]` and `#[AsLiveComponent]` registers the class as a component. Stacking `#[AsLiveComponent]` with `#[AsSdcComponent]` makes the container fail at build time (`#[AsSdcComponent]` with `#[AsTwigComponent]` is redundant; on Symfony 8.1 it registers once, but do not rely on it):
 
 ```php
 #[AsSdcComponent]
@@ -177,7 +177,7 @@ Auto-discovery is controlled by `ux_sdc.auto_discovery`, not by the presence of 
 
 ### Unknown asset type
 
-`AssetResponseListener` renders an asset only when its type is `css` or `js`, or when the type is empty and the path ends in `.css` / `.js`. A `.woff2` or `.svg` declared via `#[Asset]` is silently dropped — load fonts and images from CSS instead.
+An `#[Asset]` without `type` is a stylesheet when its path ends in `.css` and a **script for anything else**: `#[Asset('fonts/x.woff2')]` renders `<script src="/assets/fonts/x-….woff2">` plus a `Link: …; rel="preload"; as="script"` header. An explicit type other than `css` / `js` (`type: 'font'`) drops the asset silently. Load fonts and images from CSS instead.
 
 ### Component never rendered
 
@@ -334,12 +334,12 @@ That resource loads from tagged services and ignores directories entirely, which
 # config/routes.yaml
 components:
     resource:
-        path: '%kernel.project_dir%/src_component/'
+        path: ../src_component/       # relative to config/; container parameters are not resolved here
         namespace: App\Component
     type: attribute
 ```
 
-Diagnose with `php bin/console debug:router | grep homepage`. A `--action` page that 404s while the component itself renders fine from another template is always this. The bundle prepends Twig, AssetMapper, TwigComponent and Stimulus config, but never routing — nothing will fix it for you.
+Diagnose with `php bin/console debug:router | grep homepage`. A `--action` page that 404s while the component itself renders fine from another template is always this. The bundle prepends Twig, AssetMapper and TwigComponent config and adds a Stimulus controller path, but never touches routing — nothing will fix it for you.
 
 ---
 
@@ -414,6 +414,20 @@ framework:
 ```
 
 Verify with `php bin/console debug:asset-map | grep twig` — it should print nothing. `.php` files are skipped by AssetMapper itself. The patterns are globs where `*` crosses `/`.
+
+A dot-directory *above* `ux_components_dir` (`/srv/.sites/app/src_component`) is fine — the literal dot in the pattern matches. A template in a dot-directory *below* it (`src_component/.drafts/X.html.twig`) is not matched by the pattern, but AssetMapper skips dot-directories anyway unless `framework.asset_mapper.exclude_dotfiles` is `false`.
+
+---
+
+## Where Assets Do Not Arrive (current limitations)
+
+True as of 1.0; the bundle README lists the same under *Known limitations*.
+
+- **Anonymous components** (template only, no class) get no co-located assets.
+- **Turbo Frames / Streams**: a fragment has no placeholder and gets no `X-SDC-Assets-*` headers (only Live requests do), so a component first appearing in a frame or stream arrives unstyled unless the host page already loaded its assets.
+- **Live re-renders** add assets as plain `<link>` / classic `<script>`; `#[Asset]` `attributes` (`type="module"`, `nonce`) are lost.
+- **`StreamedResponse`**: components rendered while streaming register after `kernel.response` — no assets, no `Link` header.
+- **ESI** fragments are separate main requests; their components' assets never reach the including page. Sub-requests (`render(controller())`) are fine — they share the registry with the main request.
 
 ---
 

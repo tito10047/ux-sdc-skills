@@ -16,7 +16,7 @@ Give your coding agent accurate knowledge of how SDC components are discovered, 
 | Live Components | `X-SDC-Assets-CSS` / `X-SDC-Assets-JS`, the `sdc_loader_controller`, deferred components |
 | Dev vs prod | `metadata_cache`: compiler-pass metadata cache vs runtime resolution, chosen by `kernel.debug` rather than the environment name, and why "works in dev, not in prod" is almost always a stale cache |
 
-Every claim in the skill was verified against the bundle's source at `0.4.0` and against Symfony's own code — including the ones that contradict the bundle's README.
+Every claim in the skill was verified against the bundle's source and against Symfony's own code.
 
 ## Install
 
