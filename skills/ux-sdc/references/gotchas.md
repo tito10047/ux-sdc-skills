@@ -316,7 +316,7 @@ Pick one and stay consistent: either create `templates/layout.html.twig` with a 
 
 ### Stale prod metadata
 
-In prod/test all discovery happened at container build time. Adding `Alert.css` to an existing component and deploying without clearing the cache ships nothing:
+With `metadata_cache` on — the default whenever debug is off — all discovery happened at container build time. Adding `Alert.css` to an existing component and deploying without clearing the cache ships nothing:
 
 ```bash
 php bin/console cache:clear
@@ -324,13 +324,21 @@ php bin/console cache:clear
 
 Any "works in dev, not in prod" asset report starts here.
 
-### SdcMetadataRegistry is empty in dev
+### SdcMetadataRegistry is empty without the metadata cache
 
-`AssetComponentCompilerPass` deletes `sdc_metadata.php` in dev and `SdcExtension` removes `ComponentRenderListener`. Code or tests that read the registry must run in `prod` or `test`, not `dev`.
+`ux_sdc.metadata_cache` decides, not the environment name. With `false` — and with the default `auto` whenever `kernel.debug` is on — `AssetComponentCompilerPass` deletes `sdc_metadata.php` and `SdcExtension` removes `ComponentRenderListener`, so the registry returns `null` for every component. Code or tests that read the registry need the cache on:
 
-### Dev caches per class per request
+```yaml
+# config/packages/test/ux_sdc.yaml
+ux_sdc:
+    metadata_cache: true
+```
 
-`ComponentMetadataResolver` caches by class name for the lifetime of the request, so a file created mid-request is not seen. Reload the page.
+A `test` environment with debug on (Symfony's default) is affected from 1.0 on; before 1.0 the switch was `kernel.environment === 'dev'`, so `test` always had the cache. The option cannot be an env var — it selects services when the container is built.
+
+### Runtime resolution caches per class per process
+
+`DevComponentRenderListener` caches what it resolved by component for the life of the PHP process. Under PHP-FPM that is one request, so a file created mid-request is not seen until the next one. Under a long-running worker (FrankenPHP worker mode, RoadRunner) a new file is not seen until the worker restarts.
 
 ---
 
@@ -434,7 +442,7 @@ php bin/console debug:config stimulus
 php bin/console debug:event-dispatcher kernel.response
 php bin/console debug:container --tag=kernel.event_listener | grep Sdc
 
-# What did the compiler pass actually record? (prod/test only)
+# What did the compiler pass actually record? (metadata_cache on only)
 cat var/cache/prod/sdc_metadata.php
 
 # Did a co-located --action controller register its route?

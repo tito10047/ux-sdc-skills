@@ -354,16 +354,20 @@ The bundle's `sdc_loader_controller` hooks `live:connect` → `render:started`, 
 
 Without it, a component that first appears through a Live re-render (a modal, a lazily revealed panel) renders unstyled.
 
-## Dev vs Prod
+## Dev vs Prod: `metadata_cache`
 
-| | dev | prod / test |
+`ux_sdc.metadata_cache` picks the metadata pipeline: `auto` (default), `true` or `false`. `auto` follows `kernel.debug`, **not** the environment name — debug on → `false`, debug off → `true`. So `dev` gets runtime resolution, `prod` gets the cache, and a `staging` or `prod_debug` environment gets whatever its `APP_DEBUG` says.
+
+| `metadata_cache` | `false` (debug on, with `auto`) | `true` (debug off, with `auto`) |
 |---|---|---|
 | Listener | `DevComponentRenderListener` | `ComponentRenderListener` |
-| Discovery | `ComponentMetadataResolver` on each render, cached per class per request | pre-built `%kernel.cache_dir%/sdc_metadata.php` |
-| New CSS file | picked up immediately | requires `cache:clear` |
+| Discovery | `ComponentMetadataResolver` on render, cached per class for the life of the process | pre-built `%kernel.cache_dir%/sdc_metadata.php` |
+| New CSS file | picked up on the next request (worker mode: after the worker restarts) | requires `cache:clear` |
 | Filesystem I/O | yes | none after the first `require` |
 
-`SdcExtension` registers exactly one of the two listeners based on `kernel.environment`, and `AssetComponentCompilerPass` *deletes* the metadata cache in dev. So `SdcMetadataRegistry` is empty in dev by design — never read it in code that must work in both environments.
+`SdcExtension` resolves the option once at build time and registers exactly one of the two listeners; `AssetComponentCompilerPass` dumps the cache when it is `true` and *deletes* any leftover cache file when it is `false`. So `SdcMetadataRegistry` is empty whenever the cache is off — never read it in code that must work in both modes. The option cannot come from an env var (it selects services at build time); `kernel.debug` bound to an env var is read when the container is built.
+
+Before 1.0 the switch was `kernel.environment === 'dev'`: only an environment named exactly `dev` resolved on render, everything else used the cache, debug or not.
 
 ## Configuration
 
@@ -378,6 +382,10 @@ ux_sdc:
 
     # Find <ShortClassName>.css / .js / .html.twig next to the class
     auto_discovery: true
+
+    # Metadata pipeline: true = build-time cache, false = resolve on render,
+    # auto = !kernel.debug (1.0+; before 1.0 it followed kernel.environment)
+    metadata_cache: auto
 
     # Register ux_components_dir as a Stimulus controller path
     stimulus:
@@ -398,7 +406,7 @@ Because it *prepends* rather than appends, do not declare the same namespace aga
 
 **Assets are per-render, not per-page-definition.** The registry is filled by components that actually rendered, so a conditional branch that never ran ships no CSS. Equally: a component rendered only inside a Live re-render needs the loader controller, or its CSS never arrives.
 
-**Production does no discovery.** Everything is resolved in `AssetComponentCompilerPass` at container build time. If prod behaves differently from dev, the metadata cache is stale — clear it before debugging anything else.
+**Production does no discovery.** With `metadata_cache` on (the default without debug), everything is resolved in `AssetComponentCompilerPass` at container build time. If prod behaves differently from dev, the metadata cache is stale — clear it before debugging anything else.
 
 **`#[AsSdcComponent]` is `#[AsTwigComponent]`.** Props, slots, `PreMount`/`PostMount`, `ExposeInTemplate`, anonymous components — all unchanged. Reach for the TwigComponent and LiveComponent skills for those.
 

@@ -158,10 +158,10 @@ A Twig global holding `SdcBundle::STIMULUS_CONTROLLER` = `tito10047--ux-sdc--sdc
 | Service | Role |
 |---|---|
 | `Tito10047\UX\Sdc\Service\AssetRegistry` | Per-request collection of assets to inject |
-| `Tito10047\UX\Sdc\Service\ComponentMetadataResolver` | Resolves CSS/JS/Twig for a class (build time + dev runtime) |
-| `Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry` | Prod: lazy reader of the generated cache file |
-| `Tito10047\UX\Sdc\EventListener\ComponentRenderListener` | Prod/test render listener |
-| `Tito10047\UX\Sdc\EventListener\DevComponentRenderListener` | Dev render listener |
+| `Tito10047\UX\Sdc\Service\ComponentMetadataResolver` | Resolves CSS/JS/Twig for a class (build time, or on render with `metadata_cache: false`) |
+| `Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry` | Lazy reader of the generated cache file (empty with `metadata_cache: false`) |
+| `Tito10047\UX\Sdc\EventListener\ComponentRenderListener` | Render listener with `metadata_cache: true` (default without debug) |
+| `Tito10047\UX\Sdc\EventListener\DevComponentRenderListener` | Render listener with `metadata_cache: false` (default with debug) |
 | `Tito10047\UX\Sdc\EventListener\AssetResponseListener` | Injects tags / sets Live headers |
 | `Tito10047\UX\Sdc\Twig\AssetExtension` | `render_component_assets()`, `sdc_loader_controller` |
 
@@ -184,7 +184,7 @@ Deduplication key is `path|type` plus a serialisation of `attributes` when non-e
 public function getMetadata(string $componentFccn): array|string|null;
 ```
 
-Keys in the generated cache are FQCNs: `App\Component\UI\Alert\Alert` → asset array, and `App\Component\UI\Alert\Alert_template` → the relative template path (a string). Backed by `%kernel.cache_dir%/sdc_metadata.php`; returns `null` for unknown keys and `[]` for everything when the file is absent (which is always the case in dev).
+Keys in the generated cache are FQCNs: `App\Component\UI\Alert\Alert` → asset array, and `App\Component\UI\Alert\Alert_template` → the relative template path (a string). Backed by `%kernel.cache_dir%/sdc_metadata.php`; returns `null` for unknown keys and for everything when the file is absent (which is always the case with `metadata_cache: false`, the default in debug).
 
 ---
 
@@ -192,8 +192,8 @@ Keys in the generated cache are FQCNs: `App\Component\UI\Alert\Alert` → asset 
 
 | Phase | Hook | What happens |
 |---|---|---|
-| Container build (non-dev) | `AssetComponentCompilerPass` | Scans `twig.component`-tagged services, resolves metadata, dumps `sdc_metadata.php` |
-| Container build (dev) | `AssetComponentCompilerPass` | Deletes `sdc_metadata.php` and returns |
+| Container build (`metadata_cache` true) | `AssetComponentCompilerPass` | Scans `twig.component`-tagged services, resolves metadata, dumps `sdc_metadata.php` |
+| Container build (`metadata_cache` false) | `AssetComponentCompilerPass` | Deletes a leftover `sdc_metadata.php` and returns |
 | `kernel.controller` | both render listeners | Inject namespace into `ComponentNamespaceInterface` controllers |
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
 | `PreRenderEvent` | both render listeners | Override the template; register assets |
@@ -302,6 +302,7 @@ ux_sdc:
     ux_components_dir: '%kernel.project_dir%/src_component'   # scalar
     component_namespace: null                                  # scalar, nullable
     auto_discovery: true                                       # boolean
+    metadata_cache: auto                                       # 'auto' | true | false (1.0+), no env vars
     stimulus:
         enabled: true                                          # canBeDisabled()
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'       # scalar
@@ -356,7 +357,7 @@ $this->assertSame('Alert.css', $assets[0]['path']);
 $this->assertSame('css', $assets[0]['type']);
 ```
 
-`SdcMetadataRegistry` is registered public specifically to make this possible. Use the `test` (not `dev`) environment — in dev the cache file is deleted and the registry is empty.
+`SdcMetadataRegistry` is registered public specifically to make this possible. Boot the kernel with `ux_sdc.metadata_cache: true` — with `auto`, a `test` kernel running with debug on (Symfony's default for `APP_ENV=test`) resolves metadata on render, and the registry is empty. Before 1.0 the `test` environment always had the cache.
 
 For Live components, assert on headers rather than HTML:
 
