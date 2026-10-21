@@ -177,7 +177,7 @@ A Twig global holding `SdcBundle::STIMULUS_CONTROLLER` = `tito10047--ux-sdc--sdc
 | `Tito10047\UX\Sdc\EventListener\DevComponentRenderListener` | Render listener with `metadata_cache: false` (default with debug) |
 | `Tito10047\UX\Sdc\EventListener\AssetResponseListener` | Injects tags / sets Live headers |
 | `Tito10047\UX\Sdc\Twig\AssetExtension` | `render_component_assets()`, `sdc_loader_controller` |
-| `Tito10047\UX\Sdc\Twig\ComponentDirectoryTemplateFinder` | 1.0+, `@internal`: decorates `ux.twig_component.component_template_finder` so that anonymous components are found in `ux_components_dir` too (`Notice/Notice.html.twig` = `Notice:Notice`) |
+| `Tito10047\UX\Sdc\Twig\ComponentDirectoryTemplateFinder` | 1.0+, `@internal`: decorates `ux.twig_component.component_template_finder` so that anonymous components are found in `ux_components_dir` too (`Notice/Notice.html.twig` = `Notice:Notice`); a template next to a PHP file of its name (`HomepageAction.html.twig` + `HomepageAction.php`) belongs to that class and is not found |
 
 ### AssetRegistry
 

@@ -366,7 +366,7 @@ controllers:
     resource: routing.controllers
 ```
 
-`routing.controllers` covers them because the bundle registers every class under `component_namespace` as an autoconfigured service, which tags a `#[Route]` class `routing.controller`. An app on 6.4–7.3, or one whose `routes.yaml` still imports `../src/Controller/` by path, needs the `ux_sdc` file. The Flex recipe (proposed to `symfony/recipes-contrib`) creates it on install; `make:sdc-component --action` prints it after generating.
+`routing.controllers` covers them because the bundle registers every class under `component_namespace` as an autoconfigured service, which tags a `#[Route]` class `routing.controller`. An app on 6.4–7.3, or one whose `routes.yaml` still imports `../src/Controller/` by path, needs the `ux_sdc` file. The Flex recipe (proposed to `symfony/recipes-contrib`) creates it on install; `make:sdc-component --action` prints it after generating (from 1.0, when `config/routes/ux_sdc.yaml` already exists, it says so instead).
 
 Still 404? `php bin/console debug:router app_homepage`. Then check `component_namespace` is set (without it the import loads nothing) and `ux_sdc.routing.enabled` is not `false` (that empties the import and keeps the classes out of `routing.controllers`; an explicit `resource: {path: ../src_component/, namespace: App\Component}, type: attribute` import still works). Before 1.0 there is no `ux_sdc` type: import the directory by path as above.
 
@@ -444,6 +444,7 @@ templates/components/Card.html.twig     <twig:Card>            template found, C
 ```
 
 - **In `ux_components_dir`** the bundle (1.0+) makes Twig Components find anonymous components named after their path, like a class there would be — `Notice/Notice.html.twig` is `Notice:Notice`, not `Notice`. Twig Components' own `anonymous_template_directory` is looked up first, and a class of the same name wins over both.
+- **A template next to a PHP file of the same name is no anonymous component** — it belongs to that class, whatever the class is. The page `Page/Homepage/HomepageAction.html.twig` that `--action` generates next to `HomepageAction.php` is not `<twig:Page:Homepage:HomepageAction>` (*Unknown component*), not listed by `debug:sdc` and not in the metadata cache. To make a template a component, give it its own name, or a component class.
 - **In `templates/components/`** (Flex default `anonymous_template_directory`) the CSS/JS next to the template is outside every AssetMapper path: left out, with the usual debug warning and a ⚠ in `debug:sdc` (*next to the template is outside every AssetMapper path*). Move the component into `ux_components_dir`.
 - **No `{{ controller }}`** for anonymous components — the bundle cannot tell where the template file lives without a filesystem lookup on every render. Write the name: `{{ stimulus_controller('Notice--Notice') }}` for `src_component/Notice/Notice_controller.js`. Inside a class component, `controller` in an embedded anonymous component is the parent's (inherited context).
 - **`auto_discovery: false`** leaves them without assets — there is no attribute to declare any with.
