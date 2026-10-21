@@ -390,7 +390,7 @@ ux_sdc:
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'
 ```
 
-The bundle prepends config for you: Twig paths for `ux_components_dir` (unnamed and as `@component`), the directory in `framework.asset_mapper.paths` (its `*.twig` files excluded), and — given `component_namespace` — `twig_component.defaults` with `template_directory: ''`. The Stimulus controller path is not prepended: a compiler pass appends `ux_components_dir` to the paths StimulusBundle resolved from your config, so its `assets/controllers` default survives.
+The bundle prepends config for you: Twig paths for `ux_components_dir` (unnamed and as `@component`), the directory in `framework.asset_mapper.paths` (its `*.twig` files excluded) — both only once the directory exists, and a debug container picks it up when it appears — and — given `component_namespace` — `twig_component.defaults` with `template_directory: ''`. The Stimulus controller path is not prepended: a compiler pass appends `ux_components_dir` to the paths StimulusBundle resolved from your config, so its `assets/controllers` default survives.
 
 Because it *prepends* rather than appends, do not declare the same namespace again under your own `twig_component.defaults`. Nothing is prepended for routing, so co-located `--action` controllers depend on your `config/routes.yaml`.
 

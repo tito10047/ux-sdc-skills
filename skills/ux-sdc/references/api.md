@@ -359,7 +359,7 @@ ux_sdc:
 
 ### Configuration prepended into other bundles
 
-`SdcExtension::prepend()` contributes the following; the `twig_component` part only with `component_namespace` set:
+`SdcExtension::prepend()` contributes the following; the `<ux_components_dir>` entries only while that directory exists, the `twig_component` part only with `component_namespace` set:
 
 ```yaml
 twig:
@@ -380,6 +380,8 @@ twig_component:
         'App\Component\':
             template_directory: ''
 ```
+
+A directory that does not exist yet (right after install, before the first component) is left out of Twig and AssetMapper, both of which throw on a missing path — before 1.0 that broke every page. The container tracks its existence (a `FileExistenceResource`, as TwigBundle does for `templates/`), so a debug container is rebuilt as soon as it is created; a prod container built without it needs `cache:clear`. The classes in it are registered on that rebuild too.
 
 A consequence of prepending rather than appending: do not redeclare the same namespace under your own `twig_component.defaults`; your own value would fight the prepended one.
 

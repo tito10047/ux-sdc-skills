@@ -526,4 +526,5 @@ php bin/console lint:container
 | `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name |
 | Controllers in `assets/controllers/` never fire | ux-sdc < 1.0 without `assets/controllers` in `config/packages/stimulus.yaml` |
 | `--action` page 404s | Routes not loaded from `src_component/` |
+| Every page fails: *The "…/src_component" directory does not exist* | ux-sdc < 1.0 installed before `ux_components_dir` exists: create it. From 1.0 a missing directory is left out; in prod, `cache:clear` once it exists |
 | Templates visible under `/assets/` | ux-sdc < 1.0 without `excluded_patterns`, or `exclude_templates_from_asset_map: false` |
