@@ -13,7 +13,7 @@ use Tito10047\UX\Sdc\Attribute\AsSdcComponent;
 
 #[AsSdcComponent(
     name: null,                   // defaults to FQCN minus component_namespace, "\" -> ":"
-    template: null,               // defaults to <ShortClassName>.html.twig next to the class
+    template: null,               // defaults to <ShortClassName>.html.twig next to the class; when set, it wins (since 1.0)
     exposePublicProps: true,      // inherited from AsTwigComponent
     attributesVar: 'attributes',  // inherited from AsTwigComponent
     css: null,                    // AssetMapper logical path, registered with type "css"
@@ -197,7 +197,20 @@ Since 1.0. Before 1.0 there was a single `getMetadata(string $componentFccn): ar
 public function resolve(string $class): ComponentMetadata; // readonly $assets, ?string $template
 ```
 
-Since 1.0 (before: `resolveMetadata($class, $componentName, &$allMetadata)`). Results are cached per class for the life of the process. A co-located file outside every Twig path is left out and, in debug, logged as a warning.
+Since 1.0 (before: `resolveMetadata($class, $componentName, &$allMetadata)`). Results are cached per class for the life of the process. The template gets its Twig name (relative to its Twig path, `@ns/`-prefixed for a namespaced one; the main namespace wins), CSS/JS their AssetMapper logical path (relative to their AssetMapper path, namespace-prefixed). A co-located template outside every Twig path, or CSS/JS outside every AssetMapper path, is left out and, in debug, logged as a warning. For a component registered with an explicit template, `template` is `null` and the co-located one is not looked up.
+
+Constructor (wired by the bundle; `AssetComponentCompilerPass` fills the roots in):
+
+```php
+new ComponentMetadataResolver(
+    array $twigRoots,        // like twig.paths: list of dirs, or dir => namespace (null = main)
+    array $assetRoots,       // like framework.asset_mapper.paths: list of dirs, or dir => namespace ('' = none)
+    bool $autoDiscoveryEnabled,
+    ?LoggerInterface $logger = null,
+    bool $debug = false,
+    array $classesWithExplicitTemplate = [], // FQCNs whose twig.component tag names a template
+);
+```
 
 ### Logging
 
@@ -209,12 +222,12 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 
 | Phase | Hook | What happens |
 |---|---|---|
-| Container build (always) | `AssetComponentCompilerPass` | Collects the Twig paths (`twig.paths` included) and hands them to the runtime `ComponentMetadataResolver` |
+| Container build (always) | `AssetComponentCompilerPass` | Collects the Twig paths (from Twig's filesystem loader), the AssetMapper paths (from its repository), both with namespaces, and the components registered with an explicit template, and hands them to the runtime `ComponentMetadataResolver` |
 | Container build (`metadata_cache` true) | `AssetComponentCompilerPass` | Scans `twig.component`-tagged services, resolves metadata, dumps `sdc_metadata.php`; files it has to leave out go to the container compiler log |
 | Container build (`metadata_cache` false) | `AssetComponentCompilerPass` | Deletes a leftover `sdc_metadata.php` and returns |
 | `kernel.controller` | both render listeners | Inject namespace into `ComponentNamespaceInterface` controllers |
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
-| `PreRenderEvent` | both render listeners | Override the template; register assets |
+| `PreRenderEvent` | both render listeners | Override the template with the co-located one (never an explicit `template:`); register assets |
 | `kernel.response` | `AssetResponseListener` | Replace placeholder + add `Link` preload headers, or set `X-SDC-Assets-*` |
 
 `DevComponentRenderListener` skips anonymous components (`$metadata->isAnonymous()`).

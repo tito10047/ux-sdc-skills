@@ -220,7 +220,7 @@ class Search {}
 class Broken {}
 ```
 
-Template mapping and asset auto-discovery follow the class's **file location**, not which component attribute it carries — so a plain `#[AsLiveComponent]` inside `ux_components_dir` gets both for free. The flip side: co-located files are supported **only inside `ux_components_dir`**. A component left in `src/Twig/Components/` keeps working as a Twig component, but its sibling `Alert.css` is not loaded — from 1.0 a debug-mode warning says so (see [gotchas](references/gotchas.md#component-outside-ux_components_dir)).
+Template mapping and asset auto-discovery follow the class's **file location**, not which component attribute it carries — so a plain `#[AsLiveComponent]` inside `ux_components_dir` gets both for free. The flip side: co-located files are supported **inside `ux_components_dir`** (or a directory you register as both a Twig path and an AssetMapper path). A component left in `src/Twig/Components/` keeps working as a Twig component, but its sibling `Alert.css` is not loaded — from 1.0 a debug-mode warning says so (see [gotchas](references/gotchas.md#component-outside-ux_components_dir)). An explicit `template:` argument always wins over a co-located `.html.twig` (since 1.0).
 
 ## Naming
 

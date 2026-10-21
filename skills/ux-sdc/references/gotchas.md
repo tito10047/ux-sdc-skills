@@ -122,20 +122,31 @@ HTML rewriting is skipped unless `$event->isMainRequest()`. A placeholder render
 
 ### Component outside ux_components_dir
 
-Single-directory components are supported **inside `ux_components_dir`** — the one directory the bundle registers as both a Twig path and an AssetMapper path. A co-located file is addressed by its path relative to a Twig path; a file outside every Twig path has no such name and is **left out**. The common non-SDC layout hits this:
+Single-directory components are supported **inside `ux_components_dir`** — the one directory the bundle registers as both a Twig path and an AssetMapper path. A co-located template is addressed by its Twig name (relative to its Twig path), a co-located CSS/JS file by its AssetMapper logical path (relative to its AssetMapper path). A file without such a name is **left out**. The common non-SDC layout hits this:
 
 ```text
 src/Twig/Components/Alert.php
-src/Twig/Components/Alert.css   ❌ not loaded: src/Twig/Components is no Twig path
+src/Twig/Components/Alert.css   ❌ not loaded: src/Twig/Components is no AssetMapper path
 ```
 
 From 1.0, in debug, each such file logs a warning:
 
-> Component "App\Twig\Components\Alert": "/app/src/Twig/Components/Alert.css" next to the class is outside every Twig path (/app/src_component, /app/templates), so it is not loaded with the component. Move the component into the directory configured as "ux_sdc.ux_components_dir", or reference the file by its AssetMapper logical path with #[Asset].
+> Component "App\Twig\Components\Alert": "/app/src/Twig/Components/Alert.css" next to the class is outside every AssetMapper path (/app/assets, /app/src_component), so it is not loaded with the component. Move the component into the directory configured as "ux_sdc.ux_components_dir", add its directory to "framework.asset_mapper.paths", or reference the file by its AssetMapper logical path with #[Asset].
 
-(A template gets the same warning, pointing at the `template` argument of `#[AsTwigComponent]`.) With `metadata_cache: true` the files are resolved at build time, when there is no logger yet: the warning goes to `var/cache/<env>/*Compiler.log` (debug containers only), shown in the profiler under *Logs › Container*. Fix: move the component into `ux_components_dir`, or keep it and declare the asset explicitly with a path AssetMapper knows (`#[Asset(path: 'styles/alert.css')]` for `assets/styles/alert.css`). Before 1.0 the file was registered under its bare name (`Alert.css`) and produced a 404 without any message.
+(A template outside every Twig path gets a similar warning, *outside every Twig path*, pointing at the `template` argument of `#[AsTwigComponent]`. Before 1.0 both kinds of file were named relative to a Twig path.) With `metadata_cache: true` the files are resolved at build time, when there is no logger yet: the warning goes to `var/cache/<env>/*Compiler.log` (debug containers only), shown in the profiler under *Logs › Container*. Fix: move the component into `ux_components_dir`, or keep it and declare the asset explicitly with a path AssetMapper knows (`#[Asset(path: 'styles/alert.css')]` for `assets/styles/alert.css`). Before 1.0 the file was registered under its bare name (`Alert.css`) and produced a 404 without any message.
 
-A file under another Twig path (`templates/`) resolves relative to it — fine for a template, but a CSS/JS file resolved that way only loads if the directory is also an AssetMapper path. Not a supported layout.
+A directory of your own works when it is **both** a Twig path and an AssetMapper path. Each kind of path names files with its own namespace — they are independent:
+
+```yaml
+twig:
+    paths: { '%kernel.project_dir%/lib/ui': ui }          # Badge.html.twig -> @ui/Badge/Badge.html.twig
+framework:
+    asset_mapper:
+        paths: { lib/ui: ui }                              # Badge.css -> ui/Badge/Badge.css
+        excluded_patterns: ['%kernel.project_dir%/lib/ui/*.twig']   # keep templates out of public/assets/
+```
+
+The classes there still have to be registered as services (`component_namespace` only covers `ux_components_dir`) and need an explicit component name unless a `twig_component.defaults` entry covers their namespace. A directory that is only a Twig path (`templates/`) gets its template found, but its CSS/JS left out (with the warning above).
 
 ### Filename does not match the class
 
@@ -176,9 +187,13 @@ The registry is filled at render time. A component behind a false condition cont
 
 ## Template Not Found / Wrong Template
 
-Template mapping needs the `.html.twig` to resolve to a path **relative to a known Twig root**. `ComponentMetadataResolver` checks `%kernel.project_dir%/src_component`, `twig.default_path`, `ux_sdc.ux_components_dir` and every configured `twig.paths` entry (since 1.0 in both pipelines; before, `twig.paths` only at build time) and picks the shortest match. A component directory outside all of them gets no template override and falls back to the UX TwigComponent default of `template_directory` + name — in debug with a warning (see [Component outside ux_components_dir](#component-outside-ux_components_dir)). A `twig.paths` entry with a namespace (`'%kernel.project_dir%/lib': Lib`) still yields a name without the `@Lib/` prefix; keep components in `ux_components_dir`.
+Template mapping needs the `.html.twig` to sit under a **Twig path**. Since 1.0 the bundle takes the paths from Twig's own filesystem loader — `twig.default_path`, every `twig.paths` entry, bundle `templates/` directories, `ux_components_dir` — in both pipelines. The template is named relative to its path, with `@namespace/` in front for a namespaced one (`'%kernel.project_dir%/lib/ui': ui` → `@ui/Badge/Badge.html.twig`). A path in the main namespace wins over a namespaced one (so `ux_components_dir`, registered both plain and as `@component`, gives plain names), then the shortest name. A component directory outside every Twig path gets no template override and falls back to the UX TwigComponent default of `template_directory` + name — in debug with a warning (see [Component outside ux_components_dir](#component-outside-ux_components_dir)).
 
-If a component renders the wrong template, two roots probably overlap and the "shortest path" is ambiguous — flatten the Twig path configuration.
+Before 1.0: a namespaced `twig.paths` entry produced a name without the `@ns/` prefix ("Unable to find template"), and only `%kernel.project_dir%/src_component`, `twig.default_path`, `ux_components_dir` and `twig.paths` were looked at.
+
+**An explicit template wins.** `#[AsSdcComponent(template: '...')]` (likewise `#[AsTwigComponent]`, `#[AsLiveComponent]`, or a `template` on a hand-written `twig.component` tag, and `FromMethod`) is rendered even when a `<ShortClassName>.html.twig` sits next to the class; that file is then not looked up at all. CSS/JS next to the class are still loaded. Before 1.0 the co-located file silently replaced the explicit template — if an explicit template "is ignored" on an older version, that is why: rename or delete the co-located file.
+
+If a component renders the wrong template, two Twig paths probably overlap — flatten the Twig path configuration.
 
 ---
 
@@ -472,7 +487,7 @@ php bin/console debug:event-dispatcher kernel.response
 php bin/console debug:container --tag=kernel.event_listener | grep Sdc
 
 # What did the bundle log? (channel ux_sdc with Monolog; warnings in debug only)
-grep -E 'outside every Twig path|placeholder|metadata cache' var/log/dev.log
+grep -E 'outside every (Twig|AssetMapper) path|placeholder|metadata cache' var/log/dev.log
 # ... and at build time, with metadata_cache: true in debug (also profiler > Logs > Container)
 grep AssetComponentCompilerPass var/cache/dev/*Compiler.log
 
@@ -492,7 +507,7 @@ php bin/console lint:container
 | `another component already has this name` | Two component attributes stacked on one class |
 | Marker visible in HTML source | Response listener skipped (sub-request, or body rewritten later) |
 | No marker, no `<link>` | `render_component_assets()` not called (debug log: *has no "…" placeholder*) |
-| Debug log: *outside every Twig path* | Component lives outside `ux_components_dir`; move it or use `#[Asset]` |
+| Debug log: *outside every Twig path* / *outside every AssetMapper path* | Component lives outside `ux_components_dir`; move it, make its directory a Twig + AssetMapper path, or use `#[Asset]` |
 | Error log: *component metadata cache … does not exist* | Cache not warmed where the app runs, or a different runtime cache dir |
 | Works in dev, not prod | Stale `sdc_metadata.php` → `cache:clear` |
 | `LogicException: Component namespace is not set` | Missing `implements ComponentNamespaceInterface` |
