@@ -99,19 +99,9 @@ stimulus:
 <body {{ stimulus_controller(sdc_loader_controller) }}>
 ```
 
-### 5. Keep templates out of the public asset map
+### 5. Templates stay out of the public asset map
 
-`ux_components_dir` is added to AssetMapper's paths so that `Alert.css` can be served. That also pulls `Alert.html.twig` into the asset map, and `asset-map:compile` would write it into `public/assets/`. Exclude templates:
-
-```yaml
-# config/packages/asset_mapper.yaml
-framework:
-    asset_mapper:
-        excluded_patterns:
-            - '*/src_component/*.html.twig'
-```
-
-(`.php` files are skipped by AssetMapper itself, so only Twig needs excluding.)
+`ux_components_dir` is added to AssetMapper's paths so that `Alert.css` can be served. From ux-sdc 1.0 the bundle also excludes the directory's `*.twig` files, so `asset-map:compile` does not publish them (opt out: `ux_sdc.exclude_templates_from_asset_map: false`). Before 1.0, add the exclusion yourself — see [gotchas](references/gotchas.md#component-twig-templates-land-in-publicassets).
 
 ## Quick Reference
 

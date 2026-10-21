@@ -345,7 +345,11 @@ Any "works in dev, not in prod" asset report starts here.
 
 ## Component Twig Templates Land in public/assets/
 
-`ux_components_dir` is registered as an AssetMapper path so `Alert.css` can be served — which also puts `Alert.html.twig` in the asset map, and `asset-map:compile` writes it into `public/assets/` and lists it in `manifest.json`. Your templates become publicly readable.
+`ux_components_dir` is registered as an AssetMapper path so `Alert.css` can be served — which would also put `Alert.html.twig` in the asset map, and `asset-map:compile` would write it into `public/assets/` and `manifest.json`, making your templates publicly readable.
+
+**From 1.0 the bundle prevents this itself**: it adds the directory's `*.twig` files (nested directories included) to `framework.asset_mapper.excluded_patterns`, next to any patterns you define. `ux_sdc.exclude_templates_from_asset_map: false` turns that off. If you upgraded, the manual pattern below is redundant and can go.
+
+**Before 1.0** you had to exclude them yourself:
 
 ```yaml
 # config/packages/asset_mapper.yaml
@@ -355,7 +359,7 @@ framework:
             - '*/src_component/*.html.twig'
 ```
 
-Verify with `php bin/console debug:asset-map | grep twig`. `.php` files are skipped by AssetMapper itself, so only Twig needs excluding. The patterns are globs where `*` crosses `/`.
+Verify with `php bin/console debug:asset-map | grep twig` — it should print nothing. `.php` files are skipped by AssetMapper itself. The patterns are globs where `*` crosses `/`.
 
 ---
 
@@ -462,4 +466,4 @@ php bin/console lint:container
 | Controllers in `assets/controllers/` never fire | Missing `config/packages/stimulus.yaml` |
 | `--action` page 404s | Routes not loaded from `src_component/` |
 | `Unable to find template "layout.html.twig"` | Generated action template expects a `layout.html.twig` with a `content` block |
-| Templates visible under `/assets/` | Missing `excluded_patterns` |
+| Templates visible under `/assets/` | ux-sdc < 1.0 without `excluded_patterns`, or `exclude_templates_from_asset_map: false` |
