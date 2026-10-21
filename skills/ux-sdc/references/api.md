@@ -85,6 +85,8 @@ use Tito10047\UX\Sdc\Attribute\Asset;
 )]
 ```
 
+`attributes` follow the Twig component convention — `true` renders a bare attribute, `false`/`null` leave it out — and override what the bundle sets itself. From 1.0 that is `type="module"` on every script and, with `csp_nonce_provider`, `nonce` on every tag: `'type' => false` makes a classic script, `'type' => 'text/javascript'` is kept as it is, `'nonce' => false` drops the nonce.
+
 ```php
 #[Asset(path: 'vendor/flatpickr.css', priority: 20)]
 #[Asset(path: 'vendor/flatpickr.js', priority: 20)]
@@ -255,7 +257,7 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
 | `PreRenderEvent` | both render listeners | Override the template with the co-located one (never an explicit `template:`); register assets; set `controller` (1.0+) |
 | `PreRenderEvent`, anonymous component (1.0+) | both render listeners | Register the assets next to the template (`$metadata->getTemplate()`); no template change, no `controller` |
-| `kernel.response` | `AssetResponseListener` | Replace placeholder + add `Link` preload headers, or set `X-SDC-Assets-*` |
+| `kernel.response` (priority 64) | `AssetResponseListener` | Replace placeholder + add `Link` preload headers (stylesheets and classic scripts; never module scripts, 1.0+), or set `X-SDC-Assets-*`. Asks the `csp_nonce_provider` for the nonces of the tags it injects; in debug, warns when the page's `<script type="importmap">` comes after the placeholder (1.0+) |
 
 Before 1.0, both listeners skipped anonymous components (no assets).
 
@@ -271,11 +273,14 @@ Before 1.0, both listeners skipped anonymous components (no assets).
 In that case it skips HTML rewriting entirely and sets comma-separated, de-duplicated public paths:
 
 ```
-X-SDC-Assets-CSS: /assets/Search-a1b2c3.css,/assets/Alert-9f8e7d.css
-X-SDC-Assets-JS:  /assets/Search-d4e5f6.js
+X-SDC-Assets-CSS:        /assets/Search-a1b2c3.css,/assets/Alert-9f8e7d.css
+X-SDC-Assets-JS:         /assets/Search-d4e5f6.js
+X-SDC-Assets-JS-Classic: /assets/vendor/legacy-0a1b2c.js
 ```
 
-The loader controller (`assets/controllers/sdc_loader_controller.js`, exposed to AssetMapper as `@tito10047/ux-sdc/sdc_loader_controller.js`) listens for `live:connect` / `live:disconnect` on `document` (capture phase), registers one `render:started` hook per component (removed again on `live:disconnect` and when the loader disconnects), reads the headers off the response and appends any missing tag to `<head>`. Existence is tested by resolving each path with `new URL(path, document.baseURI)` and comparing it exactly with the `href` / `src` of every `link[rel~="stylesheet"]` / `script[src]` in the document. Injected `<script>` tags get `async = false`, so they run in header order (= server priority order). The `attributes` of `#[Asset]` do not travel with the headers: an asset added this way is always a plain `<link>` / classic `<script>`. It has no dependency on `@symfony/ux-live-component`, so it is safe to register in an application without LiveComponent; with Flex it is enabled in `assets/controllers.json` on install.
+`X-SDC-Assets-JS` carries module scripts, `X-SDC-Assets-JS-Classic` (1.0+) those whose asset sets `'type' => false` or another non-module `type`. Before 1.0 there was no classic header and every script was inserted as a classic one.
+
+The loader controller (`assets/controllers/sdc_loader_controller.js`, exposed to AssetMapper as `@tito10047/ux-sdc/sdc_loader_controller.js`) listens for `live:connect` / `live:disconnect` on `document` (capture phase), registers one `render:started` hook per component (removed again on `live:disconnect` and when the loader disconnects), reads the headers off the response and appends any missing tag to `<head>`. Existence is tested by resolving each path with `new URL(path, document.baseURI)` and comparing it exactly with the `href` / `src` of every `link[rel~="stylesheet"]` / `script[src]` in the document. Injected `<script>` tags get `async = false`, so they run in header order (= server priority order); from 1.0 those of `X-SDC-Assets-JS` get `type = 'module'`. Every new element gets the CSP nonce of the page (1.0+), read from the `nonce` property of the first `script[nonce]` (scripts) or `link[nonce], style[nonce]` (stylesheets) in the document — not from the response, whose nonce the page's policy does not allow. No other `attributes` of `#[Asset]` travel with the headers. It has no dependency on `@symfony/ux-live-component`, so it is safe to register in an application without LiveComponent; with Flex it is enabled in `assets/controllers.json` on install.
 
 ---
 
@@ -366,8 +371,23 @@ ux_sdc:
         enabled: true                                          # canBeDisabled()
     routing:
         enabled: true                                          # canBeDisabled() (1.0+): the `ux_sdc` route import, and routing.controllers on 7.4+
-    placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'       # scalar
+    placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'       # scalar, not empty
+    csp_nonce_provider: null                                   # service ID of a Csp\NonceProviderInterface (1.0+)
 ```
+
+### CSP nonces (1.0+)
+
+```php
+namespace Tito10047\UX\Sdc\Csp;
+
+interface NonceProviderInterface
+{
+    public function getScriptNonce(): ?string; // asked only when the response gets a <script>
+    public function getStyleNonce(): ?string;  // asked only when it gets a <link rel="stylesheet">
+}
+```
+
+Called on `kernel.response` of the main request (priority 64), at most once per kind. Return the nonce this response's `Content-Security-Policy` allows, or `null` for none; a provider storing it in a property must reset it between requests. `Tito10047\UX\Sdc\Csp\NelmioNonceProvider` is registered when NelmioSecurityBundle is enabled and wraps `nelmio_security.csp_listener` (`getNonce('script'|'style')`), which needs Nelmio's `csp` feature; Nelmio adds the nonce to its header at priority 0, after the bundle asked. Not automatic: a nonce in `script-src` disables `'unsafe-inline'`.
 
 ### Parameters set by the extension
 

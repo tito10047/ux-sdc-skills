@@ -116,6 +116,32 @@ The function only emits a marker string; the response listener does the real wor
 
 Fragments without a `<head>` (Turbo Frames, htmx partials, Live re-renders) are not reported. Without debug nothing is logged. Confirm with `curl -s http://localhost:8000/ | grep __UX_TWIG_COMPONENT_ASSETS__` — if the marker is still in the output, the listener never ran; if neither the marker nor any `<link>` is there, the template never called the function.
 
+### Component script breaks the import map
+
+From 1.0 component scripts are `<script type="module">`. An import map has to come before every module script of the page; a browser that does not merge import maps ignores a later one, and then **every** bare import fails — the application's own `app.js` included (*Failed to resolve module specifier "@hotwired/stimulus"*).
+
+```twig
+{# ❌ component modules before the import map #}
+{{ render_component_assets() }}
+{% block importmap %}{{ importmap('app') }}{% endblock %}
+
+{# ✅ #}
+{% block importmap %}{{ importmap('app') }}{% endblock %}
+{{ render_component_assets() }}
+```
+
+In debug the bundle logs *injects component scripts, which are ES modules, before its import map*. Watch child templates that override `{% block javascripts %}` or `{% block head %}`: the order is the one in the final HTML.
+
+### Component script stopped working after upgrading to 1.0
+
+Before 1.0 scripts were classic `<script src>`; from 1.0 they are modules — deferred, strict mode, own scope. A script that used `document.write`, relied on running before the body is parsed, or declared top-level `var`/`function` for other scripts to call breaks. Fix the script (`window.myFn = …`, or `export` and `import` it), or opt out:
+
+```php
+#[Asset('Legacy/legacy.js', attributes: ['type' => false])] // classic <script>
+```
+
+Not `nomodule`: browsers with module support never run a `nomodule` script.
+
 ### Sub-request or non-HTML response
 
 HTML rewriting is skipped unless `$event->isMainRequest()`. A placeholder rendered inside an ESI/`render()` sub-request is never replaced. Put it in the main layout.
@@ -412,7 +438,7 @@ True as of 1.0; the bundle README lists the same under *Known limitations*.
 
 - **Anonymous components before 1.0** (template only, no class) get no co-located assets. From 1.0 they get the `.css`/`.js` named after the template, next to it — see [Anonymous component without CSS/JS](#anonymous-component-without-cssjs).
 - **Turbo Frames / Streams**: a fragment has no placeholder and gets no `X-SDC-Assets-*` headers (only Live requests do), so a component first appearing in a frame or stream arrives unstyled unless the host page already loaded its assets.
-- **Live re-renders** add assets as plain `<link>` / classic `<script>`; `#[Asset]` `attributes` (`type="module"`, `nonce`) are lost.
+- **Live re-renders** keep module vs classic and add the page's CSP nonce (1.0+), but drop every other `#[Asset]` attribute (`defer`, `integrity`, `media`, …). Before 1.0 every script was inserted as classic and without nonce.
 - **`StreamedResponse`**: components rendered while streaming register after `kernel.response` — no assets, no `Link` header.
 - **ESI** fragments are separate main requests; their components' assets never reach the including page. Sub-requests (`render(controller())`) are fine — they share the registry with the main request.
 
@@ -537,6 +563,9 @@ php bin/console lint:container
 | Anonymous component renders, its CSS does not load | ux-sdc < 1.0; or the template is outside `ux_components_dir` (`templates/components/`), see [Anonymous component without CSS/JS](#anonymous-component-without-cssjs) |
 | `Unknown component "Notice"` for `src_component/Notice/Notice.html.twig` | The name follows the path: `<twig:Notice:Notice>` (1.0+); before 1.0 only `anonymous_template_directory` was searched |
 | CSS missing only after a Live update | `sdc_loader_controller` not on `<body>` |
+| *Failed to resolve module specifier* on every page after 1.0 | `render_component_assets()` before `{{ importmap() }}` (debug log: *before its import map*) |
+| Component script with `import` throws *Cannot use import statement outside a module* | ux-sdc < 1.0 (classic scripts), or the asset sets `'type' => false` |
+| CSP blocks component `<script>`/`<link>` | No `ux_sdc.csp_nonce_provider` (1.0+; `Csp\NelmioNonceProvider` for Nelmio) |
 | `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name |
 | Controllers in `assets/controllers/` never fire | ux-sdc < 1.0 without `assets/controllers` in `config/packages/stimulus.yaml` |
 | `--action` page 404s | No `type: ux_sdc` import (or `routing.controllers` on 7.4+), or `ux_sdc.routing.enabled: false` |

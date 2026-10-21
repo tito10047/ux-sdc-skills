@@ -11,7 +11,7 @@ Give your coding agent accurate knowledge of how SDC components are discovered, 
 | Setup | `ux_components_dir` ↔ `component_namespace` PSR-4 pairing, the `render_component_assets()` placeholder, Stimulus controller paths, excluding templates from the public asset map |
 | Conventions | `UI/` / `Layout/` / `Page/` layout with page-local nesting, component name derivation (`App\Component\UI\Alert\Alert` → `<twig:UI:Alert:Alert />`), exact-filename auto-discovery |
 | Page workflow | `make:sdc-component Page:Homepage --action`, co-located controllers, nested sections, and the routing config that makes it work |
-| Assets | `#[AsSdcComponent(css:, js:)]`, repeatable `#[Asset]`, priority, HTML attributes, `AssetRegistry` dedup, `Link: preload` headers |
+| Assets | `#[AsSdcComponent(css:, js:)]`, repeatable `#[Asset]`, priority, HTML attributes, ES module scripts, CSP nonces, `AssetRegistry` dedup, `Link: preload` headers |
 | Stimulus | `{{ controller }}` and how it is named (from 1.0 without the `Stimulus` trait + `ComponentNamespaceInterface`), targets/actions/values, and the outlet property-name mangling workaround |
 | Live Components | `X-SDC-Assets-CSS` / `X-SDC-Assets-JS`, the `sdc_loader_controller`, deferred components |
 | Dev vs prod | `metadata_cache`: compiler-pass metadata cache vs runtime resolution, chosen by `kernel.debug` rather than the environment name, and why "works in dev, not in prod" is almost always a stale cache |

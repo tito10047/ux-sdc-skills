@@ -76,11 +76,12 @@ Run `composer dump-autoload` after editing `composer.json`.
 {# templates/base.html.twig #}
 <head>
     {# ... #}
+    {% block importmap %}{{ importmap('app') }}{% endblock %}
     {{ render_component_assets() }}
 </head>
 ```
 
-Without this call nothing is ever injected — see [Gotchas](references/gotchas.md).
+Without this call nothing is ever injected — see [Gotchas](references/gotchas.md). Keep it **after** `{{ importmap() }}`: from 1.0 component scripts are ES modules, and an import map that comes after a module script breaks every bare import of the page — see [gotchas](references/gotchas.md#component-script-breaks-the-import-map).
 
 ### 3. Stimulus controllers live in both places
 
@@ -263,8 +264,9 @@ Paths are **AssetMapper logical paths**, resolved through `AssetMapperInterface:
 ## Asset Injection
 
 1. A component renders → the active render listener pushes its asset paths into `AssetRegistry` (deduplicated by path + type + attributes).
-2. On `kernel.response`, `AssetResponseListener` replaces the placeholder with `<link rel="stylesheet">` / `<script src>` tags, sorted by descending priority.
-3. It also adds `Link: <path>; rel=preload; as=style|script` headers so the browser starts fetching before it parses the HTML.
+2. On `kernel.response`, `AssetResponseListener` replaces the placeholder with `<link rel="stylesheet">` / `<script src type="module">` tags, sorted by descending priority. From 1.0 **every** component script (discovered, `js:`, `#[Asset]`) is an ES module — it can `import` from the importmap and from files next to it, runs after parsing, in strict mode, with its own scope. Opt a classic script out with `#[Asset('…', attributes: ['type' => false])]` (UMD builds, scripts relying on globals); never `nomodule`, which modern browsers skip entirely. Before 1.0 every script was a classic `<script src>`, so a component script with `import` failed.
+3. It also adds `Link: <path>; rel=preload; as=style|script` headers for stylesheets and classic scripts so the browser starts fetching before it parses the HTML. Module scripts get none from 1.0 (`as=script` would double-download them; a `modulepreload` header would race the import map).
+4. With `ux_sdc.csp_nonce_provider` set (1.0+), every injected tag gets the response's CSP nonce: `Tito10047\UX\Sdc\Csp\NelmioNonceProvider` for NelmioSecurityBundle's `csp` feature, or any service implementing `Csp\NonceProviderInterface`. Opt-in on purpose — a nonce in `script-src` makes browsers ignore `'unsafe-inline'`. Also pass it to `{{ importmap('app', {nonce: csp_nonce('script')}) }}`.
 
 If no component on the page declared assets, the placeholder is replaced with an empty string — it never leaks into the output.
 
@@ -344,7 +346,9 @@ X-SDC-Assets-CSS: /assets/Search-a1b2c3.css
 X-SDC-Assets-JS:  /assets/Search-d4e5f6.js
 ```
 
-The bundle's `sdc_loader_controller` hooks `live:connect` → `render:started`, reads those headers off the response and appends any missing `<link>` / `<script>` to `<head>`. This is the only piece that must be wired manually:
+(1.0+: `X-SDC-Assets-JS` lists module scripts; scripts that opted out with `'type' => false` come in `X-SDC-Assets-JS-Classic`.)
+
+The bundle's `sdc_loader_controller` hooks `live:connect` → `render:started`, reads those headers off the response and appends any missing `<link>` / `<script>` to `<head>` — modules as `type="module"`, each with the CSP nonce it finds on the page's own elements (1.0+). This is the only piece that must be wired manually:
 
 ```twig
 <body {{ stimulus_controller(sdc_loader_controller) }}>
@@ -392,6 +396,10 @@ ux_sdc:
     # HTML marker that render_component_assets() emits and the response
     # listener replaces
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'
+
+    # Service ID of a Csp\NonceProviderInterface; its CSP nonces go on the
+    # injected tags (1.0+). Tito10047\UX\Sdc\Csp\NelmioNonceProvider for Nelmio.
+    csp_nonce_provider: null
 ```
 
 The bundle prepends config for you: Twig paths for `ux_components_dir` (unnamed and as `@component`), the directory in `framework.asset_mapper.paths` (its `*.twig` files excluded) — both only once the directory exists, and a debug container picks it up when it appears — and — given `component_namespace` — `twig_component.defaults` with `template_directory: ''`. The Stimulus controller path is not prepended: a compiler pass appends `ux_components_dir` to the paths StimulusBundle resolved from your config, so its `assets/controllers` default survives.

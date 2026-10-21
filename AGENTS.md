@@ -23,7 +23,7 @@ This project uses [`tito10047/ux-sdc`](https://github.com/tito10047/ux-sdc) — 
 - From 1.0 every component in `component_namespace` gets `{{ controller }}` — no trait, no interface. Before 1.0 it needs `use Stimulus;` **and** `implements ComponentNamespaceInterface`; the trait alone throws `LogicException` (still true from 1.0, for anyone who uses the trait for `getController()` in PHP)
 - Build Stimulus attributes from `{{ controller }}`: `data-action="click->{{ controller }}#toggle"`, `data-{{ controller }}-target="content"`
 - Stimulus **outlet** properties collapse `--` to `-` and need bracket access: `this['UI-Calendar-MonthOutlet']`, `this['hasUI-Calendar-MonthOutlet']`
-- `<Name>.js` is injected as a `<script>`; `<Name>_controller.js` is a lazily loaded Stimulus controller — never both for the same behaviour
+- `<Name>.js` is injected as a `<script type="module">` (1.0+; put `render_component_assets()` after `importmap()`); `<Name>_controller.js` is a lazily loaded Stimulus controller — never both for the same behaviour
 - LiveComponents need `<body {{ stimulus_controller(sdc_loader_controller) }}>` or their CSS never arrives after an AJAX re-render
 - Component templates are kept out of `public/assets/` by the bundle from 1.0 (`ux_sdc.exclude_templates_from_asset_map`); before 1.0, exclude `*/src_component/*.html.twig` in `framework.asset_mapper.excluded_patterns`
 - `--action` routes need an import: `config/routes/ux_sdc.yaml` with `resource: .` and `type: ux_sdc` (any Symfony version), or `resource: routing.controllers` in `config/routes.yaml` (Symfony 7.4+); without either the page 404s
