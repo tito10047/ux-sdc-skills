@@ -114,7 +114,7 @@ The function only emits a marker string; the response listener does the real wor
 
 > The page "/shop" renders components with assets (UI/Alert/Alert.css, …), but has no "<!-- __UX_TWIG_COMPONENT_ASSETS__ -->" placeholder, so none of them is loaded. Call {{ render_component_assets() }} inside the <head> of the base layout.
 
-Fragments without a `<head>` (Turbo Frames, htmx partials, Live re-renders) are not reported. Without debug nothing is logged. Confirm with `curl -s http://localhost:8000/ | grep __UX_TWIG_COMPONENT_ASSETS__` — if the marker is still in the output, the listener never ran; if neither the marker nor any `<link>` is there, the template never called the function.
+Fragments without a `<head>` (htmx partials) and Live / Turbo Frame / Turbo Stream responses are not reported (from 1.0 they get the `X-SDC-Assets` header instead). Without debug nothing is logged. Confirm with `curl -s http://localhost:8000/ | grep __UX_TWIG_COMPONENT_ASSETS__` — if the marker is still in the output, the listener never ran; if neither the marker nor any `<link>` is there, the template never called the function.
 
 ### Component script breaks the import map
 
@@ -437,8 +437,10 @@ templates/components/Card.html.twig     <twig:Card>            template found, C
 True as of 1.0; the bundle README lists the same under *Known limitations*.
 
 - **Anonymous components before 1.0** (template only, no class) get no co-located assets. From 1.0 they get the `.css`/`.js` named after the template, next to it — see [Anonymous component without CSS/JS](#anonymous-component-without-cssjs).
-- **Turbo Frames / Streams**: a fragment has no placeholder and gets no `X-SDC-Assets-*` headers (only Live requests do), so a component first appearing in a frame or stream arrives unstyled unless the host page already loaded its assets.
-- **Live re-renders** keep module vs classic and add the page's CSP nonce (1.0+), but drop every other `#[Asset]` attribute (`defer`, `integrity`, `media`, …). Before 1.0 every script was inserted as classic and without nonce.
+- **Turbo Frames / Streams before 1.0**: only Live requests got asset headers, so a component first appearing in a frame or stream arrived unstyled unless the host page already had its assets. From 1.0 they get `X-SDC-Assets` and the loader handles `turbo:before-fetch-response`.
+- **Turbo Streams over WebSocket/SSE** (Mercure, `<turbo-stream-source>`): no HTTP response, no header — a component first appearing that way is unstyled unless the page has its assets.
+- **Fragments render before their CSS loads**: neither Live nor Turbo waits for the stylesheets the loader adds; a brief unstyled flash is possible.
+- **Live re-renders before 1.0** dropped every `#[Asset]` attribute (`defer`, `integrity`, `media`, …) and inserted every script as classic, without nonce. From 1.0 the header carries the attributes.
 - **`StreamedResponse`**: components rendered while streaming register after `kernel.response` — no assets, no `Link` header.
 - **ESI** fragments are separate main requests; their components' assets never reach the including page. Sub-requests (`render(controller())`) are fine — they share the registry with the main request.
 
@@ -471,13 +473,13 @@ Sometimes intended; usually a copy-paste bug.
 
 ### Component appears unstyled after an AJAX re-render
 
-Assets are sent as `X-SDC-Assets-CSS` / `X-SDC-Assets-JS` headers on Live responses instead of being injected into HTML, because there is no `<head>` in the fragment. The loader controller has to be mounted:
+Assets are sent in the `X-SDC-Assets` header (before 1.0: `X-SDC-Assets-CSS` / `X-SDC-Assets-JS`) on Live responses instead of being injected into HTML, because there is no `<head>` in the fragment. The loader controller has to be mounted:
 
 ```twig
 <body {{ stimulus_controller(sdc_loader_controller) }}>
 ```
 
-Check the Network tab: if the headers are on the response but no `<link>` appears in `<head>`, the loader is not mounted or `@symfony/ux-live-component` is missing from the importmap.
+Check the Network tab: if the header is on the response but no `<link>` appears in `<head>`, the loader is not mounted (or, before 1.0, `@symfony/ux-live-component` is missing from the importmap). A `[ux-sdc] The X-SDC-Assets header is not of version 1` console warning means the loader JS and the bundle are of different versions (a copied/vendored controller).
 
 ### Only on the initial render
 
@@ -485,11 +487,31 @@ A component that *first* appears through a Live re-render (modal content, a lazi
 
 ### Headers absent entirely
 
-`isLiveComponentRequest()` keys on `Accept: application/vnd.live-component+html` on the request or that `Content-Type` on the response. A proxy that rewrites `Accept` makes the listener treat the request as a normal page, try an HTML replacement, find no placeholder, and do nothing.
+The listener recognises a Live request by `application/vnd.live-component+html` in the request `Accept` (from 1.0 also among other types) or as the response `Content-Type`. Live sets that Content-Type on its responses, so a proxy rewriting `Accept` no longer matters from 1.0; before 1.0 it made the listener treat the request as a page and do nothing. From 1.0 any HTML response without the placeholder gets the header anyway.
 
 ### Nothing in the registry
 
 If no component in the Live request declared assets, no header is set at all — an absent header is not necessarily a bug.
+
+---
+
+## Turbo Issues (1.0+)
+
+### Component in a Turbo Frame / Stream is unstyled
+
+The frame or stream response should carry `X-SDC-Assets` (Network tab). If it does, the loader is not mounted on `<body>`. If it does not: a frame request must have the `Turbo-Frame` header (Turbo sends it for frame navigations and frame form submissions, not for `target="_top"`); a stream response must be `text/vnd.turbo-stream.html` or have the `turbo_stream` request format (`$request->setRequestFormat(TurboBundle::STREAM_FORMAT)`). Streams over Mercure/SSE carry no headers at all.
+
+### Stylesheet disappears after a Turbo Drive navigation
+
+Intended: component stylesheets carry `data-turbo-track="dynamic"`, and Turbo 8 removes those the new page's `<head>` does not have. If the new page needs it, a component on it must render (or the page must link it). A stylesheet that must survive navigation: `attributes: ['data-turbo-track' => false]`. Never `'reload'` — the set differs per page, so every navigation would reload.
+
+### 502 "upstream sent too big header"
+
+nginx (PHP-FPM `fastcgi_buffer_size`, `proxy_buffer_size`; 4k/8k default for all headers) rejected the response. A fragment rendering dozens of components with assets makes `X-SDC-Assets` long; in debug the bundle warns above 2 KB. Raise the buffer (`fastcgi_buffer_size 16k;`) or render fewer components per fragment.
+
+### Code reading `X-SDC-Assets-CSS` / `-JS` stopped working after upgrading to 1.0
+
+Replaced by one JSON header `X-SDC-Assets` (`{"v":1,"assets":[{"type","href","attributes"}]}`); see *api.md → Fragment Response Header*.
 
 ---
 
@@ -563,6 +585,8 @@ php bin/console lint:container
 | Anonymous component renders, its CSS does not load | ux-sdc < 1.0; or the template is outside `ux_components_dir` (`templates/components/`), see [Anonymous component without CSS/JS](#anonymous-component-without-cssjs) |
 | `Unknown component "Notice"` for `src_component/Notice/Notice.html.twig` | The name follows the path: `<twig:Notice:Notice>` (1.0+); before 1.0 only `anonymous_template_directory` was searched |
 | CSS missing only after a Live update | `sdc_loader_controller` not on `<body>` |
+| CSS missing only in a Turbo Frame/Stream | before 1.0: unsupported; 1.0+: loader not on `<body>`, or response without `Turbo-Frame` / stream type (no `X-SDC-Assets` header) |
+| Stylesheet gone after Turbo navigation | `data-turbo-track="dynamic"` (1.0+) — the new page does not render the component |
 | *Failed to resolve module specifier* on every page after 1.0 | `render_component_assets()` before `{{ importmap() }}` (debug log: *before its import map*) |
 | Component script with `import` throws *Cannot use import statement outside a module* | ux-sdc < 1.0 (classic scripts), or the asset sets `'type' => false` |
 | CSP blocks component `<script>`/`<link>` | No `ux_sdc.csp_nonce_provider` (1.0+; `Csp\NelmioNonceProvider` for Nelmio) |

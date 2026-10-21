@@ -257,30 +257,39 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
 | `PreRenderEvent` | both render listeners | Override the template with the co-located one (never an explicit `template:`); register assets; set `controller` (1.0+) |
 | `PreRenderEvent`, anonymous component (1.0+) | both render listeners | Register the assets next to the template (`$metadata->getTemplate()`); no template change, no `controller` |
-| `kernel.response` (priority 64) | `AssetResponseListener` | Replace placeholder + add `Link` preload headers (stylesheets and classic scripts; never module scripts, 1.0+), or set `X-SDC-Assets-*`. Asks the `csp_nonce_provider` for the nonces of the tags it injects; in debug, warns when the page's `<script type="importmap">` comes after the placeholder (1.0+) |
+| `kernel.response` (priority 64) | `AssetResponseListener` | Replace placeholder + add `Link` preload headers (stylesheets and classic scripts; never module scripts, 1.0+), or, for fragments (Live, Turbo Frame/Stream, HTML without the placeholder), set `X-SDC-Assets` (1.0+; before: `X-SDC-Assets-CSS`/`-JS` for Live only). Asks the `csp_nonce_provider` for the nonces of the tags it injects; in debug, warns when the page's `<script type="importmap">` comes after the placeholder (1.0+) |
 
 Before 1.0, both listeners skipped anonymous components (no assets).
 
 ---
 
-## Live Component Response Headers
+## Fragment Response Header (`X-SDC-Assets`, 1.0+)
 
-`AssetResponseListener` treats a request as a Live request when either
+`AssetResponseListener` decides per main HTML response (Content-Type containing `html`; without one, the mime type of the request format):
 
-- the request has `Accept: application/vnd.live-component+html`, or
-- the response has `Content-Type: application/vnd.live-component+html`.
+| Response | Assets |
+|---|---|
+| Live re-render: request `Accept` lists `application/vnd.live-component+html` (also among other types), or the response has that Content-Type | header |
+| Turbo Frame: request has `Turbo-Frame` | header — even a whole page with the placeholder (Turbo drops its `<head>`); the content is left alone |
+| Turbo Stream: response `text/vnd.turbo-stream.html`, or request format `turbo_stream` (ux-turbo registers it; `framework.request.formats` otherwise) | header |
+| anything else with the placeholder (page, Turbo Drive visit, form submission answered with a page) | tags |
+| anything else without the placeholder (htmx partial, `fetch()`) | header (+ the debug *no placeholder* warning when the content has `</head>`) |
 
-In that case it skips HTML rewriting entirely and sets comma-separated, de-duplicated public paths:
+Sub-requests, non-HTML, streamed responses and an empty registry get neither. The nonce provider is never asked for the header.
 
 ```
-X-SDC-Assets-CSS:        /assets/Search-a1b2c3.css,/assets/Alert-9f8e7d.css
-X-SDC-Assets-JS:         /assets/Search-d4e5f6.js
-X-SDC-Assets-JS-Classic: /assets/vendor/legacy-0a1b2c.js
+X-SDC-Assets: {"v":1,"assets":[{"type":"css","href":"/assets/Search-a1b2c3.css","attributes":{"data-turbo-track":"dynamic"}},{"type":"module","href":"/assets/Search-d4e5f6.js"},{"type":"script","href":"https://cdn.example.com/x.js","attributes":{"type":"text/javascript","defer":true}}]}
 ```
 
-`X-SDC-Assets-JS` carries module scripts, `X-SDC-Assets-JS-Classic` (1.0+) those whose asset sets `'type' => false` or another non-module `type`. Before 1.0 there was no classic header and every script was inserted as a classic one.
+- `v`: format version (`AssetResponseListener::HEADER_VERSION`, `1`); the loader ignores (with `console.warn`) any other.
+- `type`: `css` | `module` | `script`; `href`: public path or URL. Entries are in full-page tag order, de-duplicated by type + href.
+- `attributes` (omitted when empty): exactly the full-page tag's attributes after `rel`/`href`/`src` and a module's `type="module"`, in render order; string or `true` (bare). Nonce omitted — the client uses the page's — unless the asset sets its own (`"nonce":"…"`) or `false`.
+- `json_encode` with `JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE`: non-ASCII as `\u` escapes, so the value is ASCII.
+- In debug a value over 2 KB logs a warning: nginx + PHP-FPM answers 502 *upstream sent too big header* past `fastcgi_buffer_size` (4k/8k default, all headers together).
 
-The loader controller (`assets/controllers/sdc_loader_controller.js`, exposed to AssetMapper as `@tito10047/ux-sdc/sdc_loader_controller.js`) listens for `live:connect` / `live:disconnect` on `document` (capture phase), registers one `render:started` hook per component (removed again on `live:disconnect` and when the loader disconnects), reads the headers off the response and appends any missing tag to `<head>`. Existence is tested by resolving each path with `new URL(path, document.baseURI)` and comparing it exactly with the `href` / `src` of every `link[rel~="stylesheet"]` / `script[src]` in the document. Injected `<script>` tags get `async = false`, so they run in header order (= server priority order); from 1.0 those of `X-SDC-Assets-JS` get `type = 'module'`. Every new element gets the CSP nonce of the page (1.0+), read from the `nonce` property of the first `script[nonce]` (scripts) or `link[nonce], style[nonce]` (stylesheets) in the document — not from the response, whose nonce the page's policy does not allow. No other `attributes` of `#[Asset]` travel with the headers. It has no dependency on `@symfony/ux-live-component`, so it is safe to register in an application without LiveComponent; with Flex it is enabled in `assets/controllers.json` on install.
+The loader controller (`assets/controllers/sdc_loader_controller.js`, exposed to AssetMapper as `@tito10047/ux-sdc/sdc_loader_controller.js`) listens for `live:connect` / `live:disconnect` and `turbo:before-fetch-response` on `document` (capture phase), registers one `render:started` hook per Live component (removed again on `live:disconnect` and when the loader disconnects), and for each response with the header appends any missing element to `<head>`. Existence is tested by resolving `href` with `new URL(href, document.baseURI)` and comparing it exactly with the `href` / `src` of every `link[rel~="stylesheet"]` / `script[src]` in the document. Elements are built with `setAttribute` in the server's order (`rel`, `href`, nonce, attributes / `src`, `type`, nonce, attributes) so Turbo Drive, which compares `<head>` elements by `outerHTML`, sees them as the server's tags. Scripts get `async = false` (unless `async` is an attribute), so they run in header order. The nonce is the page's: the `nonce` property of the first `script[nonce]` (scripts; falling back to Turbo's `<meta name="csp-nonce">`) or `link[nonce], style[nonce]` (stylesheets). No dependency on `@symfony/ux-live-component` or `@hotwired/turbo`; with Flex it is enabled in `assets/controllers.json` on install.
+
+Before 1.0: Live requests only (exact `Accept` match), comma-separated `X-SDC-Assets-CSS` / `X-SDC-Assets-JS` with paths only; every script inserted as classic, no nonce, no other attribute.
 
 ---
 
@@ -450,7 +459,8 @@ For Live components, assert on headers rather than HTML:
 
 ```php
 $response = $testComponent->response();
-$this->assertStringContainsString('.css', $response->headers->get('X-SDC-Assets-CSS'));
+$assets = json_decode($response->headers->get('X-SDC-Assets'), true)['assets']; // 1.0+
+$this->assertSame('css', $assets[0]['type']);
 ```
 
 ---

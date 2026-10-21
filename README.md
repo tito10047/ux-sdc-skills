@@ -13,7 +13,7 @@ Give your coding agent accurate knowledge of how SDC components are discovered, 
 | Page workflow | `make:sdc-component Page:Homepage --action`, co-located controllers, nested sections, and the routing config that makes it work |
 | Assets | `#[AsSdcComponent(css:, js:)]`, repeatable `#[Asset]`, priority, HTML attributes, ES module scripts, CSP nonces, `AssetRegistry` dedup, `Link: preload` headers |
 | Stimulus | `{{ controller }}` and how it is named (from 1.0 without the `Stimulus` trait + `ComponentNamespaceInterface`), targets/actions/values, and the outlet property-name mangling workaround |
-| Live Components | `X-SDC-Assets-CSS` / `X-SDC-Assets-JS`, the `sdc_loader_controller`, deferred components |
+| Live Components & Turbo | the `X-SDC-Assets` header (JSON, 1.0+; `X-SDC-Assets-CSS` / `-JS` before), the `sdc_loader_controller`, Turbo Frames/Streams and `data-turbo-track`, deferred components |
 | Dev vs prod | `metadata_cache`: compiler-pass metadata cache vs runtime resolution, chosen by `kernel.debug` rather than the environment name, and why "works in dev, not in prod" is almost always a stale cache |
 
 Every claim in the skill was verified against the bundle's source and against Symfony's own code.

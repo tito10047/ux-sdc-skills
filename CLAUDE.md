@@ -24,7 +24,7 @@ This project uses [`tito10047/ux-sdc`](https://github.com/tito10047/ux-sdc) — 
 - Build Stimulus attributes from `{{ controller }}`: `data-action="click->{{ controller }}#toggle"`, `data-{{ controller }}-target="content"`
 - Stimulus **outlet** properties collapse `--` to `-` and need bracket access: `this['UI-Calendar-MonthOutlet']`, `this['hasUI-Calendar-MonthOutlet']`
 - `<Name>.js` is injected as a `<script type="module">` (1.0+; put `render_component_assets()` after `importmap()`); `<Name>_controller.js` is a lazily loaded Stimulus controller — never both for the same behaviour
-- LiveComponents need `<body {{ stimulus_controller(sdc_loader_controller) }}>` or their CSS never arrives after an AJAX re-render
+- LiveComponents (and, 1.0+, Turbo Frames/Streams) need `<body {{ stimulus_controller(sdc_loader_controller) }}>` or their CSS never arrives after an AJAX re-render; it reads the JSON `X-SDC-Assets` header (`X-SDC-Assets-CSS`/`-JS` before 1.0)
 - Component templates are kept out of `public/assets/` by the bundle from 1.0 (`ux_sdc.exclude_templates_from_asset_map`); before 1.0, exclude `*/src_component/*.html.twig` in `framework.asset_mapper.excluded_patterns`
 - `--action` routes need an import: `config/routes/ux_sdc.yaml` with `resource: .` and `type: ux_sdc` (any Symfony version), or `resource: routing.controllers` in `config/routes.yaml` (Symfony 7.4+); without either the page 404s
 - Adding a CSS file in prod requires `cache:clear` — with `ux_sdc.metadata_cache` on (`auto` = whenever `kernel.debug` is off, not by env name) metadata is resolved at container build time

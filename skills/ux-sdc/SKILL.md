@@ -1,6 +1,6 @@
 ---
 name: ux-sdc
-description: 'tito10047/ux-sdc -- Single Directory Components for Symfony UX: one directory per component holding its PHP class, Twig template, CSS and JS, with automatic registration, template mapping and per-render asset injection into <head>. Use when restructuring components so each lives in its own directory, when a component CSS/JS file is not injected, when configuring ux_components_dir / component_namespace, when deriving Stimulus controller names, or when SDC assets must load after a LiveComponent AJAX re-render. Code triggers: AsSdcComponent, Tito10047\UX\Sdc, ux_sdc, render_component_assets(), sdc_loader_controller, make:sdc-component, ComponentNamespaceInterface, X-SDC-Assets-CSS, src_component. Also trigger when the user asks "how do I keep component PHP, Twig and CSS in one folder", "why is my component CSS not loaded", "how do I scaffold an SDC component". Do NOT trigger for plain TwigComponent/LiveComponent questions unrelated to co-locating files or per-component assets, or for Drupal SDC.'
+description: 'tito10047/ux-sdc -- Single Directory Components for Symfony UX: one directory per component holding its PHP class, Twig template, CSS and JS, with automatic registration, template mapping and per-render asset injection into <head>. Use when restructuring components so each lives in its own directory, when a component CSS/JS file is not injected, when configuring ux_components_dir / component_namespace, when deriving Stimulus controller names, or when SDC assets must load after a LiveComponent AJAX re-render or in a Turbo Frame/Stream. Code triggers: AsSdcComponent, Tito10047\UX\Sdc, ux_sdc, render_component_assets(), sdc_loader_controller, make:sdc-component, ComponentNamespaceInterface, X-SDC-Assets, data-turbo-track, src_component. Also trigger when the user asks "how do I keep component PHP, Twig and CSS in one folder", "why is my component CSS not loaded", "how do I scaffold an SDC component". Do NOT trigger for plain TwigComponent/LiveComponent questions unrelated to co-locating files or per-component assets, or for Drupal SDC.'
 license: MIT
 metadata:
   author: Jozef Môstka
@@ -264,7 +264,7 @@ Paths are **AssetMapper logical paths**, resolved through `AssetMapperInterface:
 ## Asset Injection
 
 1. A component renders → the active render listener pushes its asset paths into `AssetRegistry` (deduplicated by path + type + attributes).
-2. On `kernel.response`, `AssetResponseListener` replaces the placeholder with `<link rel="stylesheet">` / `<script src type="module">` tags, sorted by descending priority. From 1.0 **every** component script (discovered, `js:`, `#[Asset]`) is an ES module — it can `import` from the importmap and from files next to it, runs after parsing, in strict mode, with its own scope. Opt a classic script out with `#[Asset('…', attributes: ['type' => false])]` (UMD builds, scripts relying on globals); never `nomodule`, which modern browsers skip entirely. Before 1.0 every script was a classic `<script src>`, so a component script with `import` failed.
+2. On `kernel.response`, `AssetResponseListener` replaces the placeholder with `<link rel="stylesheet" data-turbo-track="dynamic">` (the attribute 1.0+, for Turbo Drive) / `<script src type="module">` tags, sorted by descending priority. From 1.0 **every** component script (discovered, `js:`, `#[Asset]`) is an ES module — it can `import` from the importmap and from files next to it, runs after parsing, in strict mode, with its own scope. Opt a classic script out with `#[Asset('…', attributes: ['type' => false])]` (UMD builds, scripts relying on globals); never `nomodule`, which modern browsers skip entirely. Before 1.0 every script was a classic `<script src>`, so a component script with `import` failed.
 3. It also adds `Link: <path>; rel=preload; as=style|script` headers for stylesheets and classic scripts so the browser starts fetching before it parses the HTML. Module scripts get none from 1.0 (`as=script` would double-download them; a `modulepreload` header would race the import map).
 4. With `ux_sdc.csp_nonce_provider` set (1.0+), every injected tag gets the response's CSP nonce: `Tito10047\UX\Sdc\Csp\NelmioNonceProvider` for NelmioSecurityBundle's `csp` feature, or any service implementing `Csp\NonceProviderInterface`. Opt-in on purpose — a nonce in `script-src` makes browsers ignore `'unsafe-inline'`. Also pass it to `{{ importmap('app', {nonce: csp_nonce('script')}) }}`.
 
@@ -339,22 +339,27 @@ class Search
 }
 ```
 
-On the **initial render** assets go into `<head>` as usual. On an **AJAX re-render** there is no `<head>` to patch, so `AssetResponseListener` detects the Live request (`Accept: application/vnd.live-component+html`) and answers with headers instead:
+On the **initial render** assets go into `<head>` as usual. On an **AJAX re-render** there is no `<head>` to patch, so `AssetResponseListener` detects the Live request (`Accept: application/vnd.live-component+html`) and answers with one header instead (1.0+; JSON, versioned, ASCII-only):
 
 ```
-X-SDC-Assets-CSS: /assets/Search-a1b2c3.css
-X-SDC-Assets-JS:  /assets/Search-d4e5f6.js
+X-SDC-Assets: {"v":1,"assets":[{"type":"css","href":"/assets/Search-a1b2c3.css","attributes":{"data-turbo-track":"dynamic"}},{"type":"module","href":"/assets/Search-d4e5f6.js"}]}
 ```
 
-(1.0+: `X-SDC-Assets-JS` lists module scripts; scripts that opted out with `'type' => false` come in `X-SDC-Assets-JS-Classic`.)
+`type` is `css`, `module` or `script` (classic, `'type' => false`); `attributes` are those of the full-page tag (`defer`, `integrity`, `media`, …) minus the nonce. Before 1.0 it was comma-separated `X-SDC-Assets-CSS` / `X-SDC-Assets-JS` (paths only).
 
-The bundle's `sdc_loader_controller` hooks `live:connect` → `render:started`, reads those headers off the response and appends any missing `<link>` / `<script>` to `<head>` — modules as `type="module"`, each with the CSP nonce it finds on the page's own elements (1.0+). This is the only piece that must be wired manually:
+The bundle's `sdc_loader_controller` hooks `live:connect` → `render:started` (and, 1.0+, `turbo:before-fetch-response`), reads the header off the response and appends any missing `<link>` / `<script>` to `<head>` — built attribute by attribute like the full-page tag, with the CSP nonce it finds on the page's own elements (1.0+). This is the only piece that must be wired manually:
 
 ```twig
 <body {{ stimulus_controller(sdc_loader_controller) }}>
 ```
 
 Without it, a component that first appears through a Live re-render (a modal, a lazily revealed panel) renders unstyled.
+
+### Turbo (1.0+)
+
+- **Drive**: full pages get tags; Turbo merges `<head>`. Component stylesheets carry `data-turbo-track="dynamic"`, so Turbo 8 removes those the next page does not render (opt out per asset: `attributes: ['data-turbo-track' => false]`; never `"reload"`). Keep `render_component_assets()` in `<head>`.
+- **Frames / Streams**: a `Turbo-Frame` request (even when answered with a whole page with the placeholder), a `text/vnd.turbo-stream.html` response or the `turbo_stream` request format gets the `X-SDC-Assets` header instead of tags; the same loader adds the missing assets on `turbo:before-fetch-response`.
+- Any other HTML response **without** the placeholder (htmx partial, your own `fetch()`) also gets the header — read it yourself if you insert fragments without Turbo/Live.
 
 ## Dev vs Prod: `metadata_cache`
 

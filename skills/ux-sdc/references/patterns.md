@@ -427,7 +427,7 @@ class ProductSearch
 
 No `#[AsSdcComponent]` and no `#[Asset]` are needed — auto-discovery already sees `ProductSearch.css`. `{{ attributes }}` must be rendered on the root element for Live to work at all; `attributes.defaults()` preserves what Live injected.
 
-Note the nested `<twig:UI:ProductCard:ProductCard />`: on the initial page load its CSS is injected normally, and on each AJAX re-render it arrives via `X-SDC-Assets-CSS` — which only works if `<body>` carries the loader:
+Note the nested `<twig:UI:ProductCard:ProductCard />`: on the initial page load its CSS is injected normally, and on each AJAX re-render it arrives via the `X-SDC-Assets` header (`X-SDC-Assets-CSS` before 1.0) — which only works if `<body>` carries the loader:
 
 ```twig
 <body {{ stimulus_controller(sdc_loader_controller) }}>
@@ -484,7 +484,7 @@ Composition is plain TwigComponent — SDC adds nothing and takes nothing away:
 class Invoice {}
 ```
 
-`Invoice.css` (auto-discovered) renders without attributes; `Invoice.print.css` renders as `<link rel="stylesheet" href="..." media="print">`. The auto-discovery naming rule means only the exact `Invoice.css` is found automatically — any variant needs the explicit attribute.
+`Invoice.css` (auto-discovered) renders without attributes of its own; `Invoice.print.css` renders as `<link rel="stylesheet" href="..." media="print">` (from 1.0 both also get `data-turbo-track="dynamic"`, before `media`). The auto-discovery naming rule means only the exact `Invoice.css` is found automatically — any variant needs the explicit attribute.
 
 ---
 
