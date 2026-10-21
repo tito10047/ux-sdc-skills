@@ -29,5 +29,6 @@ This project uses [`tito10047/ux-sdc`](https://github.com/tito10047/ux-sdc) — 
 - `--action` routes need an import: `config/routes/ux_sdc.yaml` with `resource: .` and `type: ux_sdc` (any Symfony version), or `resource: routing.controllers` in `config/routes.yaml` (Symfony 7.4+); without either the page 404s
 - Adding a CSS file in prod requires `cache:clear` — with `ux_sdc.metadata_cache` on (`auto` = whenever `kernel.debug` is off, not by env name) metadata is resolved at container build time
 - Debug a component with `php bin/console debug:sdc [name]` (1.0+): template, assets, controller and what keeps them from loading — not by reading `sdc_metadata.php`
+- Anonymous components (template only) get the `.css`/`.js` named after the template from 1.0, and only inside `ux_components_dir`: `src_component/Notice/Notice.html.twig` is `<twig:Notice:Notice>`. No `{{ controller }}` for them; before 1.0 no assets at all
 - `#[Asset]` without a `path` is a no-op; it does not enable auto-discovery
 - Use high `priority` for resets and design tokens; everything defaults to `0`

@@ -387,11 +387,30 @@ A dot-directory *above* `ux_components_dir` (`/srv/.sites/app/src_component`) is
 
 ---
 
+## Anonymous Component Without CSS/JS
+
+From 1.0 an anonymous component (a template, no class) gets the stylesheet and script **named after its template, next to it**: `Notice/Notice.html.twig` → `Notice/Notice.css`, `Notice/Notice.js`; `Notice/index.html.twig` → `index.css`, `index.js`. Before 1.0 it got nothing at all ([#3](https://github.com/tito10047/ux-sdc/issues/3)) — use a class with `#[AsSdcComponent]` there.
+
+Where the template lives decides whether that works:
+
+```text
+src_component/Notice/Notice.html.twig   <twig:Notice:Notice>   CSS/JS loaded (ux_components_dir is an AssetMapper path)
+templates/components/Card.html.twig     <twig:Card>            template found, Card.css left out: templates/ is no AssetMapper path
+```
+
+- **In `ux_components_dir`** the bundle (1.0+) makes Twig Components find anonymous components named after their path, like a class there would be — `Notice/Notice.html.twig` is `Notice:Notice`, not `Notice`. Twig Components' own `anonymous_template_directory` is looked up first, and a class of the same name wins over both.
+- **In `templates/components/`** (Flex default `anonymous_template_directory`) the CSS/JS next to the template is outside every AssetMapper path: left out, with the usual debug warning and a ⚠ in `debug:sdc` (*next to the template is outside every AssetMapper path*). Move the component into `ux_components_dir`.
+- **No `{{ controller }}`** for anonymous components — the bundle cannot tell where the template file lives without a filesystem lookup on every render. Write the name: `{{ stimulus_controller('Notice--Notice') }}` for `src_component/Notice/Notice_controller.js`. Inside a class component, `controller` in an embedded anonymous component is the parent's (inherited context).
+- **`auto_discovery: false`** leaves them without assets — there is no attribute to declare any with.
+- **With `metadata_cache: true`**, a CSS/JS file or anonymous component added after the build needs `cache:clear`, as for classes. `debug:sdc` (which lists them, marked `(anonymous)`) builds its list of anonymous components with the container in both modes.
+
+---
+
 ## Where Assets Do Not Arrive (current limitations)
 
 True as of 1.0; the bundle README lists the same under *Known limitations*.
 
-- **Anonymous components** (template only, no class) get no co-located assets.
+- **Anonymous components before 1.0** (template only, no class) get no co-located assets. From 1.0 they get the `.css`/`.js` named after the template, next to it — see [Anonymous component without CSS/JS](#anonymous-component-without-cssjs).
 - **Turbo Frames / Streams**: a fragment has no placeholder and gets no `X-SDC-Assets-*` headers (only Live requests do), so a component first appearing in a frame or stream arrives unstyled unless the host page already loaded its assets.
 - **Live re-renders** add assets as plain `<link>` / classic `<script>`; `#[Asset]` `attributes` (`type="module"`, `nonce`) are lost.
 - **`StreamedResponse`**: components rendered while streaming register after `kernel.response` — no assets, no `Link` header.
@@ -474,7 +493,7 @@ php bin/console debug:sdc Alert            # name or class, or part of it: one m
 php bin/console debug:sdc --format=json    # for scripts
 php bin/console debug:sdc --strict         # exit 1 on a problem, for CI
 
-# Is the component registered, and under what name? Its props, anonymous components:
+# Is the component registered, and under what name? Its props:
 php bin/console debug:twig-component
 
 # Is the CSS a mapped asset? Are templates leaking?
@@ -515,6 +534,8 @@ php bin/console lint:container
 | `LogicException: Component namespace is not set` | `use Stimulus` without `implements ComponentNamespaceInterface` |
 | `Variable "controller" does not exist` | Class outside `component_namespace`, or no `component_namespace`; before 1.0, no `Stimulus` trait |
 | Component not found by Twig | `component_namespace` null, or PSR-4 mismatch |
+| Anonymous component renders, its CSS does not load | ux-sdc < 1.0; or the template is outside `ux_components_dir` (`templates/components/`), see [Anonymous component without CSS/JS](#anonymous-component-without-cssjs) |
+| `Unknown component "Notice"` for `src_component/Notice/Notice.html.twig` | The name follows the path: `<twig:Notice:Notice>` (1.0+); before 1.0 only `anonymous_template_directory` was searched |
 | CSS missing only after a Live update | `sdc_loader_controller` not on `<body>` |
 | `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name |
 | Controllers in `assets/controllers/` never fire | ux-sdc < 1.0 without `assets/controllers` in `config/packages/stimulus.yaml` |

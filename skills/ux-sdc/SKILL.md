@@ -113,6 +113,7 @@ implements ComponentNamespaceInterface Lets the bundle inject the namespace (bef
 make:sdc-component UI:Alert            Scaffold a component directory
 make:sdc-component Page:Home --action  Scaffold a page plus its co-located route
 debug:sdc [name] [--strict]            What each component gets, and what keeps it from loading (1.0+)
+<twig:Notice:Notice />                 Anonymous: src_component/Notice/Notice.html.twig + .css/.js (1.0+)
 ```
 
 ## Project Structure
@@ -254,6 +255,8 @@ class Alert {}
 ```
 
 Paths are **AssetMapper logical paths**, resolved through `AssetMapperInterface::getAsset()`. Higher `priority` renders earlier; the default is `0`.
+
+**Anonymous components** (1.0+): a template without a class gets the `.css`/`.js` named after the template, next to it. In `ux_components_dir` the bundle makes them findable by path — `src_component/Notice/Notice.html.twig` + `Notice.css` is `<twig:Notice:Notice>` (Twig Components' `anonymous_template_directory` first; a class of the same name wins). No `{{ controller }}` for them; an anonymous component in `templates/components/` finds its template but not its CSS. Before 1.0 anonymous components got no assets — see [gotchas](references/gotchas.md#anonymous-component-without-cssjs).
 
 `Alert_controller.js` is deliberately *not* an injected asset. It is picked up as a Stimulus controller because the bundle registers `ux_components_dir` as a Stimulus controller path. That split is the point of the bundle's "no phantom controllers" claim: CSS arrives via the registry, Stimulus behaviour via the Stimulus loader, and neither needs an empty controller file just to `import` a stylesheet.
 
@@ -403,13 +406,13 @@ Because it *prepends* rather than appends, do not declare the same namespace aga
 
 **Production does no discovery.** With `metadata_cache` on (the default without debug), everything is resolved in `AssetComponentCompilerPass` at container build time. If prod behaves differently from dev, the metadata cache is stale — clear it before debugging anything else.
 
-**`#[AsSdcComponent]` is `#[AsTwigComponent]`.** Props, slots, `PreMount`/`PostMount`, `ExposeInTemplate`, anonymous components — all unchanged. Reach for the TwigComponent and LiveComponent skills for those.
+**`#[AsSdcComponent]` is `#[AsTwigComponent]`.** Props, slots, `PreMount`/`PostMount`, `ExposeInTemplate`, `{% props %}` of anonymous components — all unchanged. Reach for the TwigComponent and LiveComponent skills for those.
 
 ## References
 
 - **Full API** (attributes and why one is enough, services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
 - **Patterns** (page-nesting convention, the `--action` page workflow, Stimulus outlets, design tokens by priority, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
-- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, the `--action` route import, Stimulus controller paths, undefined `{{ controller }}`, outlet name mangling, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
+- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, the `--action` route import, Stimulus controller paths, undefined `{{ controller }}`, outlet name mangling, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, anonymous components, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
 
 ## See Also
 

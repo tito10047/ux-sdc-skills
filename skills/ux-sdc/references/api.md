@@ -172,6 +172,7 @@ A Twig global holding `SdcBundle::STIMULUS_CONTROLLER` = `tito10047--ux-sdc--sdc
 | `Tito10047\UX\Sdc\EventListener\DevComponentRenderListener` | Render listener with `metadata_cache: false` (default with debug) |
 | `Tito10047\UX\Sdc\EventListener\AssetResponseListener` | Injects tags / sets Live headers |
 | `Tito10047\UX\Sdc\Twig\AssetExtension` | `render_component_assets()`, `sdc_loader_controller` |
+| `Tito10047\UX\Sdc\Twig\ComponentDirectoryTemplateFinder` | 1.0+, `@internal`: decorates `ux.twig_component.component_template_finder` so that anonymous components are found in `ux_components_dir` too (`Notice/Notice.html.twig` = `Notice:Notice`) |
 
 ### AssetRegistry
 
@@ -195,19 +196,29 @@ public function getAssets(string $class): array;   // [] when none
 public function getTemplate(string $class): ?string; // Twig name of the co-located template
 
 public function getComponentMetadata(string $class): ComponentMetadata; // all of it, problems included
+
+// 1.0+: an anonymous component, by its template as Twig Components names it
+// (ComponentMetadata::getTemplate() of TwigComponent, e.g. 'Notice/Notice.html.twig')
+public function getAnonymousComponentMetadata(string $template): ComponentMetadata; // template always null
 ```
 
-Backed by `%kernel.cache_dir%/sdc_metadata.php`, shaped `[FQCN => ['assets' => [...], 'template' => ?string, 'problems' => [...]]]`; `source` of an asset is `discovered`, `#[Asset]` or `#[AsSdcComponent]`. Use `bin/console debug:sdc` to read it rather than the file. Unknown classes, and every class with `metadata_cache: false` (the default in debug), give `[]` / `null`. With the cache on and the file missing it logs an error (see [gotchas](gotchas.md#sdc_metadataphp-missing-at-runtime)) instead of failing.
+Backed by `%kernel.cache_dir%/sdc_metadata.php`, shaped `['components' => [FQCN => ['assets' => [...], 'template' => ?string, 'problems' => [...]]], 'anonymous' => [template => ['assets' => [...], 'problems' => [...]]]]`; `source` of an asset is `discovered`, `#[Asset]` or `#[AsSdcComponent]`. Use `bin/console debug:sdc` to read it rather than the file. Unknown classes and templates, and everything with `metadata_cache: false` (the default in debug), give `[]` / `null` / an empty `ComponentMetadata`. With the cache on and the file missing it logs an error (see [gotchas](gotchas.md#sdc_metadataphp-missing-at-runtime)) instead of failing.
 
-Since 1.0. Before 1.0 there was a single `getMetadata(string $componentFccn): array|string|null`, with the template under a `<FQCN>_template` key.
+Since 1.0. Before 1.0 there was a single `getMetadata(string $componentFccn): array|string|null`, with the template under a `<FQCN>_template` key, and nothing for anonymous components.
 
 ### ComponentMetadataResolver
 
 ```php
 public function resolve(string $class): ComponentMetadata; // readonly $assets, ?string $template, $problems
+
+// 1.0+, anonymous components: the .css/.js named after the template, next to it
+public function resolveAnonymous(string $template): ComponentMetadata;
+
+// 1.0+: the real path a Twig name stands for, looked up like Twig's FilesystemLoader (null when none)
+public function locateTemplate(string $template): ?string;
 ```
 
-Since 1.0 (before: `resolveMetadata($class, $componentName, &$allMetadata)`). Results are cached per class for the life of the process. The template gets its Twig name (relative to its Twig path, `@ns/`-prefixed for a namespaced one; the main namespace wins), CSS/JS their AssetMapper logical path (relative to their AssetMapper path, namespace-prefixed). A co-located template outside every Twig path, or CSS/JS outside every AssetMapper path, is left out and recorded in `ComponentMetadata::$problems` (PSR-3 message + context, `getProblemMessages()` interpolated) — what `debug:sdc` shows — and, in debug, logged as a warning. For a component registered with an explicit template, `template` is `null` and the co-located one is not looked up.
+Since 1.0 (before: `resolveMetadata($class, $componentName, &$allMetadata)`). Results are cached per class (and per anonymous template) for the life of the process. The template gets its Twig name (relative to its Twig path, `@ns/`-prefixed for a namespaced one; the main namespace wins), CSS/JS their AssetMapper logical path (relative to their AssetMapper path, namespace-prefixed). A co-located template outside every Twig path, or CSS/JS outside every AssetMapper path, is left out and recorded in `ComponentMetadata::$problems` (PSR-3 message + context, `getProblemMessages()` interpolated) — what `debug:sdc` shows — and, in debug, logged as a warning. For a component registered with an explicit template, `template` is `null` and the co-located one is not looked up.
 
 Constructor (wired by the bundle; `AssetComponentCompilerPass` fills the roots in):
 
@@ -228,7 +239,7 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 
 ### debug:sdc
 
-`php bin/console debug:sdc [name] [--format=txt|json] [--strict]` (1.0+) — every class-based component with its template (origin `co-located`, `explicit`, `method`, `default`), assets (logical path, public path, type, source), `{{ controller }}` name and whether StimulusBundle maps it, routes of controllers in the class's namespace, and `problems`. `name` matches a component name or class exactly, else as a case-insensitive substring; a single match prints a detail table. Exit code 0 like other `debug:*` commands; `--strict` returns 1 when any problem is found. Anonymous components and props: `debug:twig-component`.
+`php bin/console debug:sdc [name] [--format=txt|json] [--strict]` (1.0+) — every component, anonymous ones included (`class: null`, template origin `anonymous`, no routes, no `controller`), with its template (origin `co-located`, `explicit`, `method`, `default`, `anonymous`), assets (logical path, public path, type, source), `{{ controller }}` name and whether StimulusBundle maps it, routes of controllers in the class's namespace, and `problems`. `name` matches a component name or class exactly, else as a case-insensitive substring; a single match prints a detail table. Exit code 0 like other `debug:*` commands; `--strict` returns 1 when any problem is found. The list of anonymous components is made when the container is built: one added since is listed after a rebuild (it renders with its assets before that with `metadata_cache: false`). Props and hooks: `debug:twig-component`.
 
 ---
 
@@ -237,14 +248,16 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 | Phase | Hook | What happens |
 |---|---|---|
 | Container build (always) | `AssetComponentCompilerPass` | Collects the Twig paths (from Twig's filesystem loader), the AssetMapper paths (from its repository), both with namespaces, and the components registered with an explicit template, and hands them to the runtime `ComponentMetadataResolver` |
-| Container build (`metadata_cache` true) | `AssetComponentCompilerPass` | Scans `twig.component`-tagged services, resolves metadata, dumps `sdc_metadata.php`; files it has to leave out go to the container compiler log |
+| Container build (always, 1.0+) | `AssetComponentCompilerPass` | Lists the anonymous component templates (`anonymous_template_directory` of each main Twig path, `components/` of each namespaced one, all of `ux_components_dir`), minus the templates of component classes, for `debug:sdc`. Runs after TwigComponentPass (priority -8) |
+| Container build (`metadata_cache` true) | `AssetComponentCompilerPass` | Scans `twig.component`-tagged services and the anonymous templates, resolves metadata, dumps `sdc_metadata.php`; files it has to leave out go to the container compiler log |
 | Container build (`metadata_cache` false) | `AssetComponentCompilerPass` | Deletes a leftover `sdc_metadata.php` and returns |
 | `kernel.controller` | both render listeners | Inject namespace into `ComponentNamespaceInterface` controllers |
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
 | `PreRenderEvent` | both render listeners | Override the template with the co-located one (never an explicit `template:`); register assets; set `controller` (1.0+) |
+| `PreRenderEvent`, anonymous component (1.0+) | both render listeners | Register the assets next to the template (`$metadata->getTemplate()`); no template change, no `controller` |
 | `kernel.response` | `AssetResponseListener` | Replace placeholder + add `Link` preload headers, or set `X-SDC-Assets-*` |
 
-`DevComponentRenderListener` skips anonymous components (`$metadata->isAnonymous()`).
+Before 1.0, both listeners skipped anonymous components (no assets).
 
 ---
 
