@@ -4,59 +4,74 @@ Common pitfalls and their fixes.
 
 ---
 
-## Stimulus Outlet Properties Are Not Valid Identifiers
+## Component Controller Names Keep Their Capitals
 
-The headline gotcha. SDC controller names contain `--` for every namespace level (`UI--Calendar--Month`), and Stimulus mangles that when it generates outlet property names.
+The headline gotcha. StimulusBundle names a controller after its path and keeps the case, so `UI/Calendar/Month_controller.js` is registered as `UI--Calendar--Month` — and `{{ controller }}` has to match it. Stimulus expects lowercase identifiers: the browser lowercases attribute names, while Stimulus compares some of them with names built from the identifier as it is. Verified with Stimulus 3.2.2 in Chromium:
 
-Stimulus derives them with `namespaceCamelize(name)`:
+| Works | Broken |
+|-------|--------|
+| targets (also added later), actions, action parameters (matched case-insensitively), classes | **`xxxValueChanged()` is never called** when the value attribute is in the markup — not on connect, not after `this.xValue = …`, not after a Live re-render changes the attribute. Without the attribute it runs once, for the default |
+| reading and writing values (`this.countValue`, `this.countValue = 2`) | changing an outlet's selector attribute after the host connected is ignored |
+| outlets present in the markup, including `xxxOutletConnected` | outlet properties are not valid JS identifiers (below) |
+
+### Values: read, do not react
 
 ```js
-camelize(value.replace(/--/g, '-').replace(/__/g, '_'))
-// camelize only uppercases after - or _ when followed by [a-z0-9]
+// ❌ never runs for a server-rendered data-UI--Calendar--Month-count-value
+countValueChanged(value) { this.render(value); }
+
+// ✅ read when needed, call the reaction yourself after a change
+connect() { this.render(this.countValue); }
+next() { this.countValue++; this.render(this.countValue); }
 ```
 
-`UI--Calendar--Month` → `UI-Calendar-Month`, and because `C` and `M` are already uppercase, `camelize` leaves the dashes in place. Stimulus then defines `UI-Calendar-MonthOutlet` and `hasUI-Calendar-MonthOutlet` — names that cannot be written with dot access.
+### Outlets: brackets, one dash
+
+Stimulus derives outlet property names with `namespaceCamelize(name)` = `camelize(name.replace(/--/g, '-'))`, and `camelize` only removes a dash before a **lowercase** letter or digit. `UI--Calendar--Month` therefore becomes `UI-Calendar-Month` — dashes kept:
+
+| Kind | Property / method |
+|------|-------------------|
+| controller | `this['UI-Calendar-MonthOutlet']` |
+| all controllers | `this['UI-Calendar-MonthOutlets']` |
+| element(s) | `this['UI-Calendar-MonthOutletElement']`, `this['UI-Calendar-MonthOutletElements']` |
+| existence | `this['hasUI-Calendar-MonthOutlet']` |
+| callbacks | `['UI-Calendar-MonthOutletConnected'](outlet, element)`, `['UI-Calendar-MonthOutletDisconnected'](outlet, element)` |
 
 ```js
-// ❌ Syntax error / always undefined
-static outlets = ['UI--Calendar--Month'];
-
-if (this.hasUICalendarMonthOutlet) {      // this property does not exist
+// ❌ these properties do not exist
+if (this.hasUICalendarMonthOutlet) {
     this.uiCalendarMonthOutlet.refresh();
 }
 ```
 
 ```js
-// ✅ Declare the real controller name, read with brackets and ONE dash
-static outlets = ['UI--Calendar--Month'];
+// ✅ declare the registered name, read with brackets and ONE dash
+export default class extends Controller {
+    static outlets = ['UI--Calendar--Month'];
 
-if (this['hasUI-Calendar-MonthOutlet']) {
-    this['UI-Calendar-MonthOutlet'].refresh();
+    next() {
+        if (this['hasUI-Calendar-MonthOutlet']) {
+            this['UI-Calendar-MonthOutlet'].refresh();
+        }
+    }
+
+    ['UI-Calendar-MonthOutletConnected'](outlet, element) {}
 }
-
-// Plural / element forms follow the same rule
-this['UI-Calendar-MonthOutletElements'].forEach((el) => el.hidden = true);
 ```
 
-The rule: **the `static outlets` entry and the HTML attribute keep `--`; the property name uses a single `-`.**
+The rule: **the `static outlets` entry and the HTML attribute keep `--`; the property name uses a single `-`.** The attribute side needs nothing special:
 
 ```twig
-{# the attribute side is unaffected #}
-<div {{ attributes.defaults({
-    'data-controller': controller,
-    ('data-' ~ controller ~ '-UI--Calendar--Month-outlet'): '.calendar-month',
-}) }}>
+<div {{ stimulus_controller(controller, {}, {}, {'UI--Calendar--Month': '.calendar-month'}) }}>
 ```
 
-Only **outlets** are affected. Targets, values, classes and actions all work normally with `{{ controller }}`:
+A lowercase segment camelizes: `UI--alert` → `UIAlertOutlet`. That does not fix values — the identifier still has capitals.
 
-```twig
-<button data-action="click->{{ controller }}#toggle">Toggle</button>
-<div data-{{ controller }}-target="content">...</div>
-<div data-{{ controller }}-url-value="{{ path('app.search') }}">...</div>
-```
+### When you need full Stimulus semantics
 
-To avoid the mangling entirely, give the *referenced* controller an all-lowercase identifier instead of using `{{ controller }}` for it — `ui-calendar-month` camelizes cleanly to `uiCalendarMonthOutlet`. That means hand-writing `data-controller="ui-calendar-month"` on that component and giving up the derived name, so bracket access is usually the lesser evil.
+`xxxValueChanged()` or re-targeted outlets need a lowercase identifier, and StimulusBundle only produces one from a lowercase path. Move that controller to `assets/controllers/ui/calendar/month_controller.js` (registered as `ui--calendar--month`; properties `uiCalendarMonthOutlet`, `hasUiCalendarMonthOutlet`) and name it in the template with `stimulus_controller('ui/calendar/month')` instead of `{{ controller }}`. Writing a lowercase `data-controller="ui-calendar-month"` for a co-located controller does **not** work — nothing is registered under that name.
+
+There is no `ux_sdc` option to lowercase `{{ controller }}`: the registered name comes from StimulusBundle (file path, no hook), and renaming only one side points at a controller that does not exist.
 
 ---
 
@@ -598,7 +613,8 @@ php bin/console lint:container
 | *Failed to resolve module specifier* on every page after 1.0 | `render_component_assets()` before `{{ importmap() }}` (debug log: *before its import map*) |
 | Component script with `import` throws *Cannot use import statement outside a module* | ux-sdc < 1.0 (classic scripts), or the asset sets `'type' => false` |
 | CSP blocks component `<script>`/`<link>` | No `ux_sdc.csp_nonce_provider` (1.0+; `Csp\NelmioNonceProvider` for Nelmio) |
-| `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name |
+| `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name (`this['UI-Calendar-MonthOutlet']`) |
+| `xxxValueChanged()` never runs in a component controller | Capitals in the identifier; read the value instead, or move the controller to a lowercase path in `assets/controllers/` |
 | Controllers in `assets/controllers/` never fire | ux-sdc < 1.0 without `assets/controllers` in `config/packages/stimulus.yaml` |
 | `--action` page 404s | No `type: ux_sdc` import (or `routing.controllers` on 7.4+), or `ux_sdc.routing.enabled: false` |
 | Every page fails: *The "…/src_component" directory does not exist* | ux-sdc < 1.0 installed before `ux_components_dir` exists: create it. From 1.0 a missing directory is left out; in prod, `cache:clear` once it exists |

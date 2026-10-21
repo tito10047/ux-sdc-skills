@@ -57,7 +57,7 @@ Names follow the directory path, since the component name is the FQCN minus `com
 Two consequences worth accepting up front:
 
 - **Tags get long.** `<twig:Page:Homepage:Hero:Hero />` is verbose, but it is only ever written once — inside `Homepage.html.twig`, next to the directory it names. Shorten a frequently used `UI/` component with an explicit name (`#[AsSdcComponent('Button')]`) rather than flattening the structure.
-- **Stimulus controller names get long too** — `Page--Homepage--Hero--Hero`. Always generate them from `{{ controller }}`, never by hand, and see the outlet gotcha below.
+- **Stimulus controller names get long too** — `Page--Homepage--Hero--Hero`. Always generate them from `{{ controller }}`, never by hand, and see the outlet pattern below and [the capitals gotcha](gotchas.md#component-controller-names-keep-their-capitals).
 
 The payoff is deletion: removing `Page/Homepage/` removes the route, the page, its three sections, their markup, styles and behaviour, in one `rm -r`, with nothing left behind in a global stylesheet or a routing file.
 
@@ -252,7 +252,7 @@ export default class extends Controller {
 
 ## Outlets Between Two SDC Components
 
-Outlets are the one place where SDC controller names need care — see [gotchas.md](gotchas.md) for why. The working shape:
+Outlets need care because SDC controller names keep their capitals — see [gotchas.md](gotchas.md#component-controller-names-keep-their-capitals) for why (the same cause stops `xxxValueChanged()` callbacks). The working shape:
 
 ```text
 src_component/UI/Calendar/

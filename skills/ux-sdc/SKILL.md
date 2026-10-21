@@ -309,7 +309,10 @@ Everything else in the template is built from that same `controller` variable:
 }) }}>
 ```
 
-**Outlets need bracket notation.** Stimulus collapses `--` to `-` when it derives property names, and a name like `UI-Calendar-Month` is not a valid JS identifier — so the generated `hasXxxOutlet` / `xxxOutlet` properties are unreachable with dot access. Declare the real controller name, read it with brackets and one dash:
+**Controller names keep their capitals, and Stimulus expects lowercase.** `UI--Calendar--Month` is what StimulusBundle registers, so `{{ controller }}` must be that too — with two consequences (Stimulus 3.2):
+
+- `xxxValueChanged()` is never called when the value attribute is in the markup (also not after `this.xValue = …` or a Live re-render). Reading and writing `this.xValue` works: read it where you need it and call the reaction yourself.
+- Outlet properties collapse `--` to `-` and keep the capitals, so they need brackets:
 
 ```js
 static outlets = ['UI--Calendar--Month'];
@@ -319,7 +322,7 @@ if (this['hasUI-Calendar-MonthOutlet']) {
 }
 ```
 
-Only outlets are affected; targets, values and actions are fine. See [Gotchas](references/gotchas.md) for the rule and for how to avoid it entirely.
+Targets, actions, parameters and classes are fine. A controller that needs value callbacks belongs under a lowercase path in `assets/controllers/` (`stimulus_controller('ui/calendar/month')`). See [Gotchas](references/gotchas.md#component-controller-names-keep-their-capitals) for the full table and the outlet property names.
 
 `ComponentNamespaceInterface` + `use Stimulus` also work on controllers (`Action` classes): the namespace is injected on `kernel.controller`, so a page-level `HomepageAction` can compute a controller name in PHP. Before 1.0 that injection only happened with `symfony/ux-live-component` installed.
 
@@ -427,7 +430,7 @@ Because it *prepends* rather than appends, do not declare the same namespace aga
 
 - **Full API** (attributes and why one is enough, services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
 - **Patterns** (page-nesting convention, the `--action` page workflow, Stimulus outlets, design tokens by priority, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
-- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, the `--action` route import, Stimulus controller paths, undefined `{{ controller }}`, outlet name mangling, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, anonymous components, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
+- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, the `--action` route import, Stimulus controller paths, undefined `{{ controller }}`, capitals in controller names (value callbacks, outlet properties), stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, anonymous components, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
 
 ## See Also
 
