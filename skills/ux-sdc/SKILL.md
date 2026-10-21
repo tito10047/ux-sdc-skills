@@ -114,6 +114,7 @@ implements ComponentNamespaceInterface Lets the bundle inject the namespace (bef
 make:sdc-component UI:Alert            Scaffold a component directory
 make:sdc-component Page:Home --action  Scaffold a page plus its co-located route
 debug:sdc [name] [--strict]            What each component gets, and what keeps it from loading (1.0+)
+Profiler panel "UX SDC"                What one request rendered, loaded, and got wrong (1.0+, debug)
 <twig:Notice:Notice />                 Anonymous: src_component/Notice/Notice.html.twig + .css/.js (1.0+)
 ```
 

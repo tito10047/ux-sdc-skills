@@ -545,6 +545,9 @@ php bin/console debug:sdc Alert            # name or class, or part of it: one m
 php bin/console debug:sdc --format=json    # for scripts
 php bin/console debug:sdc --strict         # exit 1 on a problem, for CI
 
+# For one request (1.0+): the web profiler's "UX SDC" panel — rendered components,
+# the assets of the response and how they were sent, the problems of that request
+
 # Is the component registered, and under what name? Its props:
 php bin/console debug:twig-component
 
