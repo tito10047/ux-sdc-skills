@@ -94,12 +94,13 @@ The generated action, verbatim apart from formatting:
 namespace App\Component\Page\Homepage;
 
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-class HomepageAction extends AbstractController
+final class HomepageAction extends AbstractController
 {
-    #[Route('/en', name: 'app.homepage')]
-    public function index(): \Symfony\Component\HttpFoundation\Response
+    #[Route('/homepage', name: 'app_homepage')]
+    public function __invoke(): Response
     {
         return $this->render('Page/Homepage/HomepageAction.html.twig');
     }
@@ -108,14 +109,14 @@ class HomepageAction extends AbstractController
 
 ```twig
 {# src_component/Page/Homepage/HomepageAction.html.twig #}
-{% extends 'layout.html.twig' %}
+{% extends 'base.html.twig' %}
 
-{% block content %}
+{% block body %}
     <twig:Page:Homepage:Homepage />
 {% endblock %}
 ```
 
-**Two things to fix immediately after generating.** The route path is hardcoded `/en` with name `app.<lowercased name>` — change it. And the wrapper extends `layout.html.twig` expecting a `content` block, while Symfony Flex ships `base.html.twig` with a `body` block; either create `templates/layout.html.twig` once as your project convention, or adjust the two lines per page.
+The route path comes from the component name without the leading `Page` (`Page:Blog:BlogPost` → `/blog/blog-post`; `--route-path` overrides it). The wrapper extends `layout.html.twig` with its `content` block when the application has one, otherwise Flex's `base.html.twig` with `body` (`--layout` overrides it) — so a project that wants a content area around every page creates `templates/layout.html.twig` once, and every page generated afterwards uses it.
 
 The `render()` path works because the bundle registers `ux_components_dir` as an unnamed Twig path, so `Page/Homepage/HomepageAction.html.twig` resolves straight out of the component tree. The route is registered because `SdcExtension` autoconfigures every class under `ux_components_dir`, which makes `#[Route]` tag the service — see [gotchas.md](gotchas.md) for the Symfony version that requires.
 

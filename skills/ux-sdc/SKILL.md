@@ -160,10 +160,8 @@ php bin/console make:sdc-component Page:Homepage --action
 
 Adds `HomepageAction.php` (an `AbstractController` with a `#[Route]`) and `HomepageAction.html.twig` (extends the layout, renders `<twig:Page:Homepage:Homepage />`) to the component's own directory. The controller only routes; all logic and markup stay in the component. Then generate the page's sections with `Page:Homepage:Hero` and compose them inside `Homepage.html.twig`.
 
-Three things the generator leaves for you:
+The route path is the name without the leading `Page` (`/homepage`, name `app_homepage`; `--route-path` to change it), and the wrapper extends `layout.html.twig` / `content` when the app has one, else Flex's `base.html.twig` / `body` (`--layout` to change it). One thing the generator leaves for you, and prints after generating:
 
-- The route is hardcoded `#[Route('/en', name: 'app.<lowercased name>')]` — edit it.
-- The wrapper extends `layout.html.twig` with a `content` block, not Flex's `base.html.twig` / `body`.
 - Routes in `src_component/` are registered through autoconfiguration, which needs `controllers: { resource: routing.controllers }` in `config/routes.yaml` (Symfony 7.4+). On older setups add an explicit routing resource — see [gotchas.md](references/gotchas.md).
 
 By hand:

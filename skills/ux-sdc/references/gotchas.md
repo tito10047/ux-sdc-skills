@@ -339,23 +339,7 @@ components:
     type: attribute
 ```
 
-Diagnose with `php bin/console debug:router | grep homepage`. A `--action` page that 404s while the component itself renders fine from another template is always this. The bundle prepends Twig, AssetMapper and TwigComponent config and adds a Stimulus controller path, but never touches routing — nothing will fix it for you.
-
----
-
-## The Generated Action Template Does Not Match Your Layout
-
-`make:sdc-component --action` generates:
-
-```twig
-{% extends 'layout.html.twig' %}
-
-{% block content %}
-```
-
-Symfony Flex gives you `templates/base.html.twig` with a `{% block body %}`. Straight out of the maker you therefore get `Unable to find template "layout.html.twig"`, or a page that renders the layout with an empty body because `content` matches no block.
-
-Pick one and stay consistent: either create `templates/layout.html.twig` with a `content` block as the project convention (less editing, since every generated page then works unmodified), or fix the two lines each time. The generated route path `/en` and name `app.<lowercased name>` need editing regardless.
+Diagnose with `php bin/console debug:router app_homepage`. A `--action` page that 404s while the component itself renders fine from another template is always this. The bundle prepends Twig, AssetMapper and TwigComponent config and adds a Stimulus controller path, but never touches routing — nothing will fix it for you. From 1.0, `make:sdc-component --action` prints the resource above, with the path and namespace of your configuration, after generating.
 
 ---
 
@@ -542,5 +526,4 @@ php bin/console lint:container
 | `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name |
 | Controllers in `assets/controllers/` never fire | ux-sdc < 1.0 without `assets/controllers` in `config/packages/stimulus.yaml` |
 | `--action` page 404s | Routes not loaded from `src_component/` |
-| `Unable to find template "layout.html.twig"` | Generated action template expects a `layout.html.twig` with a `content` block |
 | Templates visible under `/assets/` | ux-sdc < 1.0 without `excluded_patterns`, or `exclude_templates_from_asset_map: false` |

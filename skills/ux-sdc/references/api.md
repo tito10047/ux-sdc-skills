@@ -263,7 +263,7 @@ The loader controller (`assets/controllers/sdc_loader_controller.js`, exposed to
 ## Maker
 
 ```bash
-php bin/console make:sdc-component [name] [--stimulus] [--action]
+php bin/console make:sdc-component [name] [--stimulus] [--action] [--route-path=PATH] [--layout=TEMPLATE]
 ```
 
 `name` accepts `:` or `/` as a separator (`UI:Alert`, `UI/Alert`); each segment is turned into a class name. Generated under `<ux_components_dir>/<SubPath>/<Name>/`:
@@ -274,12 +274,12 @@ php bin/console make:sdc-component [name] [--stimulus] [--action]
 | `<Name>.html.twig` | yes | `attributes.defaults({class: snake_case})`, plus `stimulus_controller(controller)` with `--stimulus` |
 | `<Name>.css` | yes | `@layer components { .snake_case {} }` |
 | `<Name>_controller.js` | `--stimulus` | `/* stimulusFetch: 'lazy' */` |
-| `<Name>Action.php` | `--action` | `AbstractController` with a `#[Route]` |
-| `<Name>Action.html.twig` | `--action` | `{% extends 'layout.html.twig' %}` rendering the component |
+| `<Name>Action.php` | `--action` | invokable `AbstractController` with a `#[Route]` |
+| `<Name>Action.html.twig` | `--action` | extends the application's layout, renders the component |
 
-Interactive mode asks about Stimulus (default yes) and Action (default no). Non-interactive mode generates neither unless the flag is given.
+Interactive mode asks about Stimulus (default yes) and Action (default no). Non-interactive mode generates neither unless the flag is given. `--route-path` and `--layout` imply `--action`.
 
-Requires `symfony/maker-bundle`.
+Requires `symfony/maker-bundle` and `component_namespace`. The maker stops before writing anything when `component_namespace` is null, not autoloaded by Composer, or mapped by Composer's PSR-4 to another directory than `ux_components_dir` — the message names the setting to fix.
 
 ### Nesting
 
@@ -302,12 +302,13 @@ Adds two files that turn the component into a routed page:
 namespace App\Component\Page\Homepage;
 
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-class HomepageAction extends AbstractController
+final class HomepageAction extends AbstractController
 {
-    #[Route('/en', name: 'app.homepage')]
-    public function index(): \Symfony\Component\HttpFoundation\Response
+    #[Route('/homepage', name: 'app_homepage')]
+    public function __invoke(): Response
     {
         return $this->render('Page/Homepage/HomepageAction.html.twig');
     }
@@ -316,17 +317,17 @@ class HomepageAction extends AbstractController
 
 ```twig
 {# <dir>/Page/Homepage/HomepageAction.html.twig #}
-{% extends 'layout.html.twig' %}
+{% extends 'base.html.twig' %}
 
-{% block content %}
+{% block body %}
     <twig:Page:Homepage:Homepage />
 {% endblock %}
 ```
 
 Details that matter:
 
-- The route is hardcoded `#[Route('/en', name: 'app.<lowercased component name>')]`. Always edit it.
-- The wrapper extends **`layout.html.twig`** and fills a **`content`** block — not Flex's `base.html.twig` / `body`. Provide `templates/layout.html.twig` or change the two lines.
+- Route path: the component name, each segment kebab-cased, without a leading `Page` (`Page:Blog:BlogPost` → `/blog/blog-post`, `Admin:Dashboard` → `/admin/dashboard`). Route name as `make:controller` derives it (`app_blog_blog_post`). `--route-path=/` overrides the path.
+- Layout: `layout.html.twig` if Twig finds one, else `base.html.twig`; block `content` if that template has it (also inherited), else `body`. On a Flex skeleton: `base.html.twig` / `body`, as above. `--layout=admin.html.twig` overrides. No template or neither block → the maker stops.
 - The `render()` argument is `<SubPath>/<Name>/<Name>Action.html.twig`, resolvable because `ux_components_dir` is registered as an unnamed Twig path.
 - The rendered tag is the component's full name including every path segment, so the wrapper and the component always agree.
 - The class name is `<Name>Action`, so it is not itself a component — it carries no `AsTwigComponent` attribute and never appears in the SDC metadata.
