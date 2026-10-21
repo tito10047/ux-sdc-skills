@@ -33,3 +33,4 @@ This project uses [`tito10047/ux-sdc`](https://github.com/tito10047/ux-sdc) — 
 - Anonymous components (template only) get the `.css`/`.js` named after the template from 1.0, and only inside `ux_components_dir`: `src_component/Notice/Notice.html.twig` is `<twig:Notice:Notice>`. No `{{ controller }}` for them; before 1.0 no assets at all
 - `#[Asset]` without a `path` is a no-op; it does not enable auto-discovery
 - Use high `priority` for resets and design tokens; everything defaults to `0`
+- Application code uses only the public API (1.0+): the attributes, the `Stimulus` trait and `ComponentNamespaceInterface`, `NonceProviderInterface`, the `ux_sdc` config and `%ux_sdc.ux_components_dir%` (not the deprecated `%app.ui_components.dir%`). Registries, resolvers and listeners are `@internal` — inspect with `debug:sdc --format=json`, test through responses

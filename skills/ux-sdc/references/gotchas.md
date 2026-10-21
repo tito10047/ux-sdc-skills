@@ -394,7 +394,7 @@ Before 1.0 the registry silently treated the missing file as "no metadata".
 
 ### SdcMetadataRegistry is empty without the metadata cache
 
-`ux_sdc.metadata_cache` decides, not the environment name. With `false` — and with the default `auto` whenever `kernel.debug` is on — `AssetComponentCompilerPass` deletes `sdc_metadata.php` and `SdcExtension` removes `ComponentRenderListener`, so the registry returns `[]` from `getAssets()` and `null` from `getTemplate()` for every component (before 1.0: `null` from `getMetadata()`). Code or tests that read the registry need the cache on:
+`ux_sdc.metadata_cache` decides, not the environment name. With `false` — and with the default `auto` whenever `kernel.debug` is on — `AssetComponentCompilerPass` deletes `sdc_metadata.php` and `SdcExtension` removes `ComponentRenderListener`, so the registry returns `[]` from `getAssets()` and `null` from `getTemplate()` for every component (before 1.0: `null` from `getMetadata()`). The registry is `@internal` from 1.0 — prefer `debug:sdc --format=json` or assertions on the response (see *api.md → Testing*). Code or tests that still read it need the cache on:
 
 ```yaml
 # config/packages/test/ux_sdc.yaml
@@ -454,7 +454,7 @@ templates/components/Card.html.twig     <twig:Card>            template found, C
 
 ## Where Assets Do Not Arrive (current limitations)
 
-True as of 1.0; the bundle README lists the same under *Known limitations*.
+True as of 1.0; the bundle lists the same in `docs/known-limitations.md`.
 
 - **Anonymous components before 1.0** (template only, no class) get no co-located assets. From 1.0 they get the `.css`/`.js` named after the template, next to it — see [Anonymous component without CSS/JS](#anonymous-component-without-cssjs).
 - **Turbo Frames / Streams before 1.0**: only Live requests got asset headers, so a component first appearing in a frame or stream arrived unstyled unless the host page already had its assets. From 1.0 they get `X-SDC-Assets` and the loader handles `turbo:before-fetch-response`.
@@ -537,14 +537,16 @@ Replaced by one JSON header `X-SDC-Assets` (`{"v":1,"assets":[{"type","href","at
 
 ## Container & Linting
 
-The bundle sets `app.ui_components.dir` as a **parameter**. It used to also register a service of that name with `string` as its class, which broke `lint:container`. If you reference it, reference the parameter:
+To point your own configuration at the component directory, use the parameter `ux_sdc.ux_components_dir` (public API):
 
 ```yaml
 services:
     App\Something:
         arguments:
-            $dir: '%app.ui_components.dir%'
+            $dir: '%ux_sdc.ux_components_dir%'
 ```
+
+`app.ui_components.dir` holds the same value but is **deprecated since 1.0** (reading it triggers *The parameter "app.ui_components.dir" is deprecated, use "ux_sdc.ux_components_dir" instead.*) and is removed in 2.0: a bundle must not define `app.*` parameters. Before 0.4 the bundle also registered a service of that name with `string` as its class, which broke `lint:container`.
 
 Run `php bin/console lint:container` after changing SDC configuration — it is the cheapest check that the prepended Twig/AssetMapper/Stimulus config is still coherent.
 
@@ -552,7 +554,7 @@ Run `php bin/console lint:container` after changing SDC configuration — it is 
 
 ## Debugging Checklist
 
-Start with `debug:sdc` (ux-sdc 1.0+). It lists every component as the bundle renders it — template and where it comes from, CSS/JS with public paths and where each was declared, the `{{ controller }}` name and whether StimulusBundle has it, routes of the controllers next to the class — and flags (⚠) what keeps a part from loading: a file outside every Twig/AssetMapper path, an asset path the asset map does not know, an asset type other than `css`/`js`, a missing template, a template using `{{ controller }}` without such a controller. It reads the metadata the pages use, so `APP_ENV=prod php bin/console debug:sdc` shows the build-time cache — and whether it is stale.
+Start with `debug:sdc` (ux-sdc 1.0+). It lists every component as the bundle renders it — template and where it comes from, CSS/JS with public paths and where each was declared, the `{{ controller }}` name and whether StimulusBundle has it, routes of the controllers next to the class — and flags (⚠) what keeps a part from loading: a file outside every Twig/AssetMapper path, an asset path the asset map does not know, a missing template, a template using `{{ controller }}` without such a controller. It reads the metadata the pages use, so `APP_ENV=prod php bin/console debug:sdc` shows the build-time cache — and whether it is stale.
 
 ```bash
 # What does each component get, and what is wrong with it? (1.0+)

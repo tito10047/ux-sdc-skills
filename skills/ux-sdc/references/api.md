@@ -2,6 +2,19 @@
 
 Namespace: `Tito10047\UX\Sdc`. Package: `tito10047/ux-sdc`.
 
+## Public API (1.0+)
+
+From 1.0 the bundle follows semver for this, and only this (bundle README, *Backward compatibility*):
+
+- **Configuration:** the `ux_sdc` options, defaults and accepted values; the parameter `ux_sdc.ux_components_dir`.
+- **PHP:** `Attribute\AsSdcComponent`, `Attribute\Asset` (+ `CSS`, `JS`, `FONT`, `IMAGE`), the `Twig\Stimulus` trait, `Twig\ComponentNamespaceInterface`, `Csp\NonceProviderInterface`, `Csp\NelmioNonceProvider` (as a value of `csp_nonce_provider`), `SdcBundle` + `SdcBundle::STIMULUS_CONTROLLER`.
+- **Twig:** `render_component_assets()`, the `sdc_loader_controller` global, the `controller` variable and its naming rule, component and co-located file naming.
+- **HTTP:** the `X-SDC-Assets` header, format `v: 1`, and the loader controller that reads it.
+- **Routing / logging / console:** the `type: ux_sdc` route import; the `ux_sdc` log channel; names, arguments and options of `debug:sdc` and `make:sdc-component`, plus the exit codes and JSON structure of `debug:sdc`.
+
+Everything else in `src/` is `@internal` — every service in [Services](#services) below included. It is documented here to explain behaviour and to read stack traces; do not inject, call, extend or construct it in application code (it may change in a minor release). Declare assets with `#[Asset]`, inspect components with `debug:sdc --format=json`, test through responses.
+
+
 ---
 
 ## AsSdcComponent Attribute
@@ -168,6 +181,8 @@ A Twig global holding `SdcBundle::STIMULUS_CONTROLLER` = `tito10047--ux-sdc--sdc
 
 ## Services
 
+All `@internal` from 1.0 (see [Public API](#public-api-10)).
+
 | Service | Role |
 |---|---|
 | `Tito10047\UX\Sdc\Service\AssetRegistry` | Per-request collection of assets to inject |
@@ -190,7 +205,7 @@ public function getSortedAssets(): array;   // descending priority
 public function clear(): void;
 ```
 
-Deduplication key is `path|type` plus a serialisation of `attributes` when non-empty. Re-adding the same asset with a higher priority raises the stored priority; nothing else is merged. The same path with *different* attributes is two entries and renders twice.
+Internal (1.0+): declare assets with `#[Asset]` / `#[AsSdcComponent]` instead of calling `addAsset()`. Deduplication key is `path|type` plus a serialisation of `attributes` when non-empty. Re-adding the same asset with a higher priority raises the stored priority; nothing else is merged. The same path with *different* attributes is two entries and renders twice.
 
 ### SdcMetadataRegistry
 
@@ -209,7 +224,7 @@ public function getAnonymousComponentMetadata(string $template): ComponentMetada
 
 Backed by `%kernel.cache_dir%/sdc_metadata.php`, shaped `['components' => [FQCN => ['assets' => [...], 'template' => ?string, 'problems' => [...]]], 'anonymous' => [template => ['assets' => [...], 'problems' => [...]]]]`; `source` of an asset is `discovered`, `#[Asset]` or `#[AsSdcComponent]`. Use `bin/console debug:sdc` to read it rather than the file. Unknown classes and templates, and everything with `metadata_cache: false` (the default in debug), give `[]` / `null` / an empty `ComponentMetadata`. With the cache on and the file missing it logs an error (see [gotchas](gotchas.md#sdc_metadataphp-missing-at-runtime)) instead of failing.
 
-Since 1.0. Before 1.0 there was a single `getMetadata(string $componentFccn): array|string|null`, with the template under a `<FQCN>_template` key, and nothing for anonymous components.
+Internal and `final` (1.0+): `debug:sdc --format=json` is the supported way to read the same data. Since 1.0. Before 1.0 there was a single `getMetadata(string $componentFccn): array|string|null`, with the template under a `<FQCN>_template` key, and nothing for anonymous components.
 
 ### ComponentMetadataResolver
 
@@ -377,12 +392,15 @@ Details that matter:
 
 ## Configuration Reference
 
+Full descriptions: `php bin/console config:dump-reference ux_sdc`, or the bundle's `docs/configuration.md`.
+
 ```yaml
 ux_sdc:
     ux_components_dir: '%kernel.project_dir%/src_component'   # scalar
     component_namespace: null                                  # scalar, nullable
     auto_discovery: true                                       # boolean
     metadata_cache: auto                                       # 'auto' | true | false (1.0+), no env vars
+    exclude_templates_from_asset_map: true                     # boolean (1.0+)
     stimulus:
         enabled: true                                          # canBeDisabled()
     routing:
@@ -407,13 +425,15 @@ Called on `kernel.response` of the main request (priority 64), at most once per 
 
 ### Parameters set by the extension
 
+Only `ux_sdc.ux_components_dir` is public API; the others are internal.
+
 | Parameter | Value |
 |---|---|
 | `ux_sdc.ux_components_dir` | as configured |
 | `ux_sdc.component_namespace` | normalised with a single trailing `\`, or `null` |
 | `ux_sdc.auto_discovery` | as configured |
 | `ux_sdc.routing.enabled` | as configured (1.0+) |
-| `app.ui_components.dir` | convenience alias of `ux_components_dir` |
+| `app.ui_components.dir` | the same value; **deprecated** since 1.0 (reading it triggers a deprecation), removed in 2.0 — use `ux_sdc.ux_components_dir` |
 
 ### Configuration prepended into other bundles
 
@@ -449,18 +469,25 @@ A consequence of prepending rather than appending: do not redeclare the same nam
 
 ## Testing
 
-Integration tests boot a kernel with the bundle and read the registry directly:
+Assert on what the browser gets — the same in both metadata pipelines:
 
 ```php
-$metadataRegistry = $container->get(SdcMetadataRegistry::class);
-$assets = $metadataRegistry->getAssets(Alert::class);
-
-$this->assertSame('UI/Alert/Alert.css', $assets[0]['path']);
-$this->assertSame('UI/Alert/Alert.html.twig', $metadataRegistry->getTemplate(Alert::class));
-$this->assertSame('css', $assets[0]['type']);
+$client->request('GET', '/');
+$this->assertSelectorExists('head link[rel="stylesheet"][href*="/Alert/Alert-"]');
+$this->assertStringContainsString('rel="preload"; as="style"', (string) $client->getResponse()->headers->get('Link'));
 ```
 
-`SdcMetadataRegistry` is registered public specifically to make this possible. Boot the kernel with `ux_sdc.metadata_cache: true` — with `auto`, a `test` kernel running with debug on (Symfony's default for `APP_ENV=test`) resolves metadata on render, and the registry is empty. Before 1.0 the `test` environment always had the cache.
+Or on `debug:sdc --format=json` (public API), e.g. in a CI step or with `CommandTester`:
+
+```php
+$tester = new CommandTester((new Application(self::$kernel))->find('debug:sdc'));
+$tester->execute(['name' => 'UI:Alert:Alert', '--format' => 'json']);
+$component = json_decode($tester->getDisplay(), true)['components'][0];
+$this->assertSame('UI/Alert/Alert.css', $component['assets'][0]['path']);
+$this->assertSame([], $component['problems']);
+```
+
+`SdcMetadataRegistry` is still a public service, but `@internal` from 1.0 — reading it in a test ties the test to the cache format. If you do, boot with `ux_sdc.metadata_cache: true`: with `auto`, a `test` kernel with debug on (Symfony's default) resolves metadata on render and the registry is empty. Before 1.0 the `test` environment always had the cache.
 
 For Live components, assert on headers rather than HTML:
 

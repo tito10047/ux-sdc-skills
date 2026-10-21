@@ -405,6 +405,14 @@ ux_sdc:
     stimulus:
         enabled: true
 
+    # Load the #[Route] controllers of ux_components_dir through the
+    # `type: ux_sdc` route import (and routing.controllers on 7.4+) (1.0+)
+    routing:
+        enabled: true
+
+    # Keep the *.twig files of ux_components_dir out of the asset map (1.0+)
+    exclude_templates_from_asset_map: true
+
     # HTML marker that render_component_assets() emits and the response
     # listener replaces
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'
@@ -426,11 +434,13 @@ Because it *prepends* rather than appends, do not declare the same namespace aga
 
 **Production does no discovery.** With `metadata_cache` on (the default without debug), everything is resolved in `AssetComponentCompilerPass` at container build time. If prod behaves differently from dev, the metadata cache is stale — clear it before debugging anything else.
 
+**Only the public API is stable (1.0+).** Attributes, the `Stimulus` trait, `ComponentNamespaceInterface`, `NonceProviderInterface`, the `ux_sdc` config, `%ux_sdc.ux_components_dir%`, `render_component_assets()`, the `X-SDC-Assets` v1 header, the `ux_sdc` route import and log channel, and the `debug:sdc`/`make:sdc-component` interfaces. Registries, resolvers, listeners and compiler passes are `@internal`: never call them from application code. `%app.ui_components.dir%` is deprecated (removed in 2.0).
+
 **`#[AsSdcComponent]` is `#[AsTwigComponent]`.** Props, slots, `PreMount`/`PostMount`, `ExposeInTemplate`, `{% props %}` of anonymous components — all unchanged. Reach for the TwigComponent and LiveComponent skills for those.
 
 ## References
 
-- **Full API** (attributes and why one is enough, services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
+- **Full API** (what is public API from 1.0, attributes and why one is enough, internal services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
 - **Patterns** (page-nesting convention, the `--action` page workflow, Stimulus outlets, design tokens by priority, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
 - **Gotchas** (stacked attributes, missing placeholder, filename mismatches, the `--action` route import, Stimulus controller paths, undefined `{{ controller }}`, capitals in controller names (value callbacks, outlet properties), stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, anonymous components, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
 
