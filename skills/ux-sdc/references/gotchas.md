@@ -304,42 +304,26 @@ Do not create both for the same behaviour, and do not expect `Alert_controller.j
 
 ---
 
-## Routes from `--action` Controllers Are Not Registered
+## Routes from `--action` Controllers Need One Import
 
-A co-located `HomepageAction.php` lives in `src_component/`, which the standard Flex routing config never scans:
+No bundle can add routes on its own: the router loads only what `config/routes*` imports. Co-located controllers in `src_component/` are loaded by either of these, and having both is harmless (the same route name is registered once):
 
 ```yaml
-# config/routes.yaml -- the older Flex form
-controllers:
-    resource:
-        path: ../src/Controller/      # src_component/ is invisible here
-        namespace: App\Controller
-    type: attribute
+# config/routes/ux_sdc.yaml -- the bundle's route import, any Symfony version (ux-sdc 1.0+)
+ux_sdc:
+    resource: .
+    type: ux_sdc
 ```
 
-Whether this bites depends on the Symfony version, because there are two separate mechanisms:
-
-**Symfony 7.4+ — works with no routing config.** `AttributeServicesLoader` was added in 7.4, and FrameworkBundle autoconfigures any service whose class or methods carry `#[Route]` with the `routing.controller` tag. `SdcExtension::registerClasses()` registers everything under `ux_components_dir` with `setAutoconfigured(true)`, so the action is tagged and picked up — *provided* `config/routes.yaml` uses the modern form:
-
 ```yaml
+# config/routes.yaml -- the default of applications created with Symfony 7.4+
 controllers:
     resource: routing.controllers
 ```
 
-That resource loads from tagged services and ignores directories entirely, which is why co-located controllers just work on a current Flex skeleton.
+`routing.controllers` covers them because the bundle registers every class under `component_namespace` as an autoconfigured service, which tags a `#[Route]` class `routing.controller`. An app on 6.4–7.3, or one whose `routes.yaml` still imports `../src/Controller/` by path, needs the `ux_sdc` file. `make:sdc-component --action` prints it after generating.
 
-**Symfony 6.4 / 7.0–7.3, or an app still on the directory-scanning form — add a resource.** The tag does not exist (or nothing loads it), so declare the component tree explicitly:
-
-```yaml
-# config/routes.yaml
-components:
-    resource:
-        path: ../src_component/       # relative to config/; container parameters are not resolved here
-        namespace: App\Component
-    type: attribute
-```
-
-Diagnose with `php bin/console debug:router app_homepage`. A `--action` page that 404s while the component itself renders fine from another template is always this. The bundle prepends Twig, AssetMapper and TwigComponent config and adds a Stimulus controller path, but never touches routing — nothing will fix it for you. From 1.0, `make:sdc-component --action` prints the resource above, with the path and namespace of your configuration, after generating.
+Still 404? `php bin/console debug:router app_homepage`. Then check `component_namespace` is set (without it the import loads nothing) and `ux_sdc.routing.enabled` is not `false` (that empties the import and keeps the classes out of `routing.controllers`; an explicit `resource: {path: ../src_component/, namespace: App\Component}, type: attribute` import still works). Before 1.0 there is no `ux_sdc` type: import the directory by path as above.
 
 ---
 
@@ -525,6 +509,6 @@ php bin/console lint:container
 | CSS missing only after a Live update | `sdc_loader_controller` not on `<body>` |
 | `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name |
 | Controllers in `assets/controllers/` never fire | ux-sdc < 1.0 without `assets/controllers` in `config/packages/stimulus.yaml` |
-| `--action` page 404s | Routes not loaded from `src_component/` |
+| `--action` page 404s | No `type: ux_sdc` import (or `routing.controllers` on 7.4+), or `ux_sdc.routing.enabled: false` |
 | Every page fails: *The "…/src_component" directory does not exist* | ux-sdc < 1.0 installed before `ux_components_dir` exists: create it. From 1.0 a missing directory is left out; in prod, `cache:clear` once it exists |
 | Templates visible under `/assets/` | ux-sdc < 1.0 without `excluded_patterns`, or `exclude_templates_from_asset_map: false` |

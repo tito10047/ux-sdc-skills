@@ -118,7 +118,7 @@ final class HomepageAction extends AbstractController
 
 The route path comes from the component name without the leading `Page` (`Page:Blog:BlogPost` → `/blog/blog-post`; `--route-path` overrides it). The wrapper extends `layout.html.twig` with its `content` block when the application has one, otherwise Flex's `base.html.twig` with `body` (`--layout` overrides it) — so a project that wants a content area around every page creates `templates/layout.html.twig` once, and every page generated afterwards uses it.
 
-The `render()` path works because the bundle registers `ux_components_dir` as an unnamed Twig path, so `Page/Homepage/HomepageAction.html.twig` resolves straight out of the component tree. The route is registered because `SdcExtension` autoconfigures every class under `ux_components_dir`, which makes `#[Route]` tag the service — see [gotchas.md](gotchas.md) for the Symfony version that requires.
+The `render()` path works because the bundle registers `ux_components_dir` as an unnamed Twig path, so `Page/Homepage/HomepageAction.html.twig` resolves straight out of the component tree. The route is loaded by the bundle's `type: ux_sdc` route import, or on Symfony 7.4+ by `resource: routing.controllers`, which picks it up because `SdcExtension` autoconfigures every class under `ux_components_dir` — see [gotchas.md](gotchas.md).
 
 ### Step 2 — generate the sections the page is composed of
 

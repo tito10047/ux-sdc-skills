@@ -331,7 +331,7 @@ Details that matter:
 - The `render()` argument is `<SubPath>/<Name>/<Name>Action.html.twig`, resolvable because `ux_components_dir` is registered as an unnamed Twig path.
 - The rendered tag is the component's full name including every path segment, so the wrapper and the component always agree.
 - The class name is `<Name>Action`, so it is not itself a component — it carries no `AsTwigComponent` attribute and never appears in the SDC metadata.
-- Route registration depends on autoconfiguration, not on a routing resource pointing at the directory. See the routing gotcha.
+- The route is loaded by the bundle's route import (`config/routes/ux_sdc.yaml`: `resource: .`, `type: ux_sdc`) or, on Symfony 7.4+, by `resource: routing.controllers`. See the routing gotcha.
 
 ---
 
@@ -345,6 +345,8 @@ ux_sdc:
     metadata_cache: auto                                       # 'auto' | true | false (1.0+), no env vars
     stimulus:
         enabled: true                                          # canBeDisabled()
+    routing:
+        enabled: true                                          # canBeDisabled() (1.0+): the `ux_sdc` route import, and routing.controllers on 7.4+
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'       # scalar
 ```
 
@@ -355,6 +357,7 @@ ux_sdc:
 | `ux_sdc.ux_components_dir` | as configured |
 | `ux_sdc.component_namespace` | normalised with a single trailing `\`, or `null` |
 | `ux_sdc.auto_discovery` | as configured |
+| `ux_sdc.routing.enabled` | as configured (1.0+) |
 | `app.ui_components.dir` | convenience alias of `ux_components_dir` |
 
 ### Configuration prepended into other bundles

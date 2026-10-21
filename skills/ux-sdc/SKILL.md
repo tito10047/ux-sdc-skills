@@ -162,7 +162,7 @@ Adds `HomepageAction.php` (an `AbstractController` with a `#[Route]`) and `Homep
 
 The route path is the name without the leading `Page` (`/homepage`, name `app_homepage`; `--route-path` to change it), and the wrapper extends `layout.html.twig` / `content` when the app has one, else Flex's `base.html.twig` / `body` (`--layout` to change it). One thing the generator leaves for you, and prints after generating:
 
-- Routes in `src_component/` are registered through autoconfiguration, which needs `controllers: { resource: routing.controllers }` in `config/routes.yaml` (Symfony 7.4+). On older setups add an explicit routing resource — see [gotchas.md](references/gotchas.md).
+- The route needs an import: `config/routes/ux_sdc.yaml` with `resource: .` and `type: ux_sdc`, or, on Symfony 7.4+, `resource: routing.controllers` in `config/routes.yaml` — see [gotchas.md](references/gotchas.md).
 
 By hand:
 
@@ -392,7 +392,7 @@ ux_sdc:
 
 The bundle prepends config for you: Twig paths for `ux_components_dir` (unnamed and as `@component`), the directory in `framework.asset_mapper.paths` (its `*.twig` files excluded) — both only once the directory exists, and a debug container picks it up when it appears — and — given `component_namespace` — `twig_component.defaults` with `template_directory: ''`. The Stimulus controller path is not prepended: a compiler pass appends `ux_components_dir` to the paths StimulusBundle resolved from your config, so its `assets/controllers` default survives.
 
-Because it *prepends* rather than appends, do not declare the same namespace again under your own `twig_component.defaults`. Nothing is prepended for routing, so co-located `--action` controllers depend on your `config/routes.yaml`.
+Because it *prepends* rather than appends, do not declare the same namespace again under your own `twig_component.defaults`. Nothing is prepended for routing: co-located `--action` controllers are loaded by the `type: ux_sdc` route import, or by `routing.controllers` on Symfony 7.4+.
 
 ## Key Principles
 
@@ -408,7 +408,7 @@ Because it *prepends* rather than appends, do not declare the same namespace aga
 
 - **Full API** (attributes and why one is enough, services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
 - **Patterns** (page-nesting convention, the `--action` page workflow, Stimulus outlets, design tokens by priority, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
-- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, unregistered `--action` routes, Stimulus controller paths, undefined `{{ controller }}`, outlet name mangling, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
+- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, the `--action` route import, Stimulus controller paths, undefined `{{ controller }}`, outlet name mangling, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
 
 ## See Also
 

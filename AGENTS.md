@@ -26,7 +26,7 @@ This project uses [`tito10047/ux-sdc`](https://github.com/tito10047/ux-sdc) — 
 - `<Name>.js` is injected as a `<script>`; `<Name>_controller.js` is a lazily loaded Stimulus controller — never both for the same behaviour
 - LiveComponents need `<body {{ stimulus_controller(sdc_loader_controller) }}>` or their CSS never arrives after an AJAX re-render
 - Component templates are kept out of `public/assets/` by the bundle from 1.0 (`ux_sdc.exclude_templates_from_asset_map`); before 1.0, exclude `*/src_component/*.html.twig` in `framework.asset_mapper.excluded_patterns`
-- `--action` routes need `controllers: { resource: routing.controllers }` in `config/routes.yaml` (Symfony 7.4+); otherwise add a routing resource for `src_component/` or the page 404s
+- `--action` routes need an import: `config/routes/ux_sdc.yaml` with `resource: .` and `type: ux_sdc` (any Symfony version), or `resource: routing.controllers` in `config/routes.yaml` (Symfony 7.4+); without either the page 404s
 - Adding a CSS file in prod requires `cache:clear` — with `ux_sdc.metadata_cache` on (`auto` = whenever `kernel.debug` is off, not by env name) metadata is resolved at container build time
 - `#[Asset]` without a `path` is a no-op; it does not enable auto-discovery
 - Use high `priority` for resets and design tokens; everything defaults to `0`
