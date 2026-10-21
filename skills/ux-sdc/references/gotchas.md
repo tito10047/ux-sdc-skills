@@ -256,25 +256,36 @@ stimulus:
         - '%kernel.project_dir%/assets/controllers'
 ```
 
-### Trait without interface
+### `{{ controller }}` is undefined, or names the wrong controller
+
+From 1.0 the bundle sets `controller` for every component in `component_namespace`; the class needs nothing. When it is still missing or wrong:
+
+- **Undefined** — `component_namespace` is null, or the class is outside it (a component registered from `src/Twig/Components/`, a library directory). Those have no controller in the component directory to name.
+- **Not the expected name** — the component exposes its own `controller` (public property, `#[ExposeInTemplate]`, the `Stimulus` trait); that one wins. With the trait, a subclass gets its *parent's* name (`self::class`).
+- **No such controller in the browser** — the JS file is not `<Class>_controller.js` next to the class (`alert_controller.js` next to `Alert.php` registers `…--alert`, not `…--Alert`).
+
+**Before 1.0** the variable came only from the `Stimulus` trait, which needs `implements ComponentNamespaceInterface` as well — the trait alone throws `LogicException: Component namespace is not set.` That still holds from 1.0 for anyone using the trait for `getController()` in PHP:
 
 ```php
 // ❌ LogicException: Component namespace is not set.
-#[AsSdcComponent]
 class Alert
 {
     use Stimulus;
 }
 
-// ✅
+// ✅ 1.0: nothing needed for {{ controller }}
+#[AsSdcComponent]
+class Alert
+{
+}
+
+// ✅ before 1.0, or for getController() in PHP
 #[AsSdcComponent]
 class Alert implements ComponentNamespaceInterface
 {
     use Stimulus;
 }
 ```
-
-The trait provides the methods; the `instanceof ComponentNamespaceInterface` check in the render listener is what triggers injection. (The bundle's own README shows the trait without the interface in its first example — the maker template gets it right.)
 
 ### `Alert.js` vs `Alert_controller.js`
 
@@ -510,7 +521,8 @@ php bin/console lint:container
 | Debug log: *outside every Twig path* / *outside every AssetMapper path* | Component lives outside `ux_components_dir`; move it, make its directory a Twig + AssetMapper path, or use `#[Asset]` |
 | Error log: *component metadata cache … does not exist* | Cache not warmed where the app runs, or a different runtime cache dir |
 | Works in dev, not prod | Stale `sdc_metadata.php` → `cache:clear` |
-| `LogicException: Component namespace is not set` | Missing `implements ComponentNamespaceInterface` |
+| `LogicException: Component namespace is not set` | `use Stimulus` without `implements ComponentNamespaceInterface` |
+| `Variable "controller" does not exist` | Class outside `component_namespace`, or no `component_namespace`; before 1.0, no `Stimulus` trait |
 | Component not found by Twig | `component_namespace` null, or PSR-4 mismatch |
 | CSS missing only after a Live update | `sdc_loader_controller` not on `<body>` |
 | `undefined` outlet in a Stimulus controller | Dot access instead of bracket access on the mangled name |

@@ -104,9 +104,10 @@ From ux-sdc 1.0 the bundle adds `ux_components_dir` to StimulusBundle's controll
 #[AsLiveComponent]                     Reactive; SDC discovery still applies
                                        ONE component attribute per class -- never stack
 #[Asset(path: 'y.css', priority: 10)]  Repeatable; registers nothing; composes with any
-use Stimulus;                          Adds getController(); needs the interface below
-implements ComponentNamespaceInterface Lets the bundle inject the namespace
-{{ controller }}                       Stimulus controller name, in Twig
+{{ controller }}                       Stimulus controller name, in Twig (any class in component_namespace)
+use Stimulus;                          getController() in PHP; needs the interface below
+implements ComponentNamespaceInterface Lets the bundle inject the namespace (before 1.0: both
+                                       required for {{ controller }})
 {{ render_component_assets() }}        Placeholder in <head> where assets land
 {{ sdc_loader_controller }}            Global: the bundle's loader controller name
 make:sdc-component UI:Alert            Scaffold a component directory
@@ -267,20 +268,18 @@ If no component on the page declared assets, the placeholder is replaced with an
 
 ## Stimulus Integration
 
-To get the `controller` variable in Twig, a component needs **both** the trait and the interface:
+From 1.0 every component whose class is in `component_namespace` gets a `controller` variable — LiveComponents too, on every re-render. Nothing on the class:
 
 ```php
-use Tito10047\UX\Sdc\Twig\ComponentNamespaceInterface;
-use Tito10047\UX\Sdc\Twig\Stimulus;
-
 #[AsSdcComponent]
-class Alert implements ComponentNamespaceInterface
+class Alert
 {
-    use Stimulus;
 }
 ```
 
-The trait supplies both interface methods; the interface is what the render listener type-checks before injecting the namespace. Trait without interface throws `LogicException: Component namespace is not set.`
+The value is the name StimulusBundle registers for the `Alert_controller.js` next to the class: its path below `ux_components_dir` with `/` → `--` and `_` → `-`, case kept (`UI/Alert/Alert.php` → `UI--Alert--Alert`, `UI/Date_Picker/Date_Picker.php` → `UI--Date-Picker--Date-Picker`). A component that exposes its own `controller` (public property, `#[ExposeInTemplate]`) keeps it; one inherited from the surrounding template by an embedded `<twig:X>…</twig:X>` is replaced. No `component_namespace`, or a class outside it → no variable (Twig reports it as undefined).
+
+The `Stimulus` trait is still there for `getController()` in PHP. It needs `implements ComponentNamespaceInterface` next to it — the interface is how the bundle hands it the namespace; the trait alone throws `LogicException: Component namespace is not set.` **Before 1.0** that pair was the only way to get `{{ controller }}`, and `_` stayed `_` in the name (fine through `stimulus_controller()`, which converts it; wrong in a hand-written `data-controller`).
 
 ```twig
 <div {{ attributes.defaults(stimulus_controller(controller)) }}>
@@ -316,7 +315,7 @@ if (this['hasUI-Calendar-MonthOutlet']) {
 
 Only outlets are affected; targets, values and actions are fine. See [Gotchas](references/gotchas.md) for the rule and for how to avoid it entirely.
 
-`ComponentNamespaceInterface` also works on controllers (`Action` classes), which is how a page-level `HomepageAction` can reach the same controller name as its component.
+`ComponentNamespaceInterface` + `use Stimulus` also work on controllers (`Action` classes): the namespace is injected on `kernel.controller`, so a page-level `HomepageAction` can compute a controller name in PHP. Before 1.0 that injection only happened with `symfony/ux-live-component` installed.
 
 ## Live Components
 
@@ -328,14 +327,11 @@ namespace App\Component\UI\Search;
 
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\DefaultActionTrait;
-use Tito10047\UX\Sdc\Twig\ComponentNamespaceInterface;
-use Tito10047\UX\Sdc\Twig\Stimulus;
 
 #[AsLiveComponent]
-class Search implements ComponentNamespaceInterface
+class Search
 {
     use DefaultActionTrait;
-    use Stimulus;
 }
 ```
 
@@ -414,7 +410,7 @@ Because it *prepends* rather than appends, do not declare the same namespace aga
 
 - **Full API** (attributes and why one is enough, services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
 - **Patterns** (page-nesting convention, the `--action` page workflow, Stimulus outlets, design tokens by priority, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
-- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, unregistered `--action` routes, Stimulus controller paths, outlet name mangling, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
+- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, unregistered `--action` routes, Stimulus controller paths, undefined `{{ controller }}`, outlet name mangling, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
 
 ## See Also
 

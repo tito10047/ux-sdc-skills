@@ -203,14 +203,10 @@ src_component/UI/Dropdown/
 namespace App\Component\UI\Dropdown;
 
 use Tito10047\UX\Sdc\Attribute\AsSdcComponent;
-use Tito10047\UX\Sdc\Twig\ComponentNamespaceInterface;
-use Tito10047\UX\Sdc\Twig\Stimulus;
 
-#[AsSdcComponent]
-class Dropdown implements ComponentNamespaceInterface
+#[AsSdcComponent] // {{ controller }} is set by the bundle; before 1.0 add the Stimulus trait + ComponentNamespaceInterface
+class Dropdown
 {
-    use Stimulus;
-
     public string $label = '';
     public bool $closeOnSelect = true;
 }
@@ -351,15 +347,11 @@ namespace App\Component\UI\DatePicker;
 
 use Tito10047\UX\Sdc\Attribute\AsSdcComponent;
 use Tito10047\UX\Sdc\Attribute\Asset;
-use Tito10047\UX\Sdc\Twig\ComponentNamespaceInterface;
-use Tito10047\UX\Sdc\Twig\Stimulus;
 
 #[AsSdcComponent]
 #[Asset(path: 'vendor/flatpickr/flatpickr.min.css', priority: 50)]
-class DatePicker implements ComponentNamespaceInterface
+class DatePicker
 {
-    use Stimulus;
-
     public string $name = 'date';
     public ?string $minDate = null;
 }
@@ -399,14 +391,11 @@ use App\Repository\ProductRepository;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveProp;
 use Symfony\UX\LiveComponent\DefaultActionTrait;
-use Tito10047\UX\Sdc\Twig\ComponentNamespaceInterface;
-use Tito10047\UX\Sdc\Twig\Stimulus;
 
 #[AsLiveComponent]
-class ProductSearch implements ComponentNamespaceInterface
+class ProductSearch
 {
     use DefaultActionTrait;
-    use Stimulus;
 
     #[LiveProp(writable: true, url: true)]
     public string $query = '';
@@ -525,7 +514,7 @@ Steps:
 2. Change the namespace to `App\Component\UI\Alert`; swap `#[AsTwigComponent]` for `#[AsSdcComponent]` (optional, but it documents the intent) and drop any `template:` argument.
 3. Remove the `@import` of the old stylesheet from `app.scss`/`app.css`. This is the step people forget — leave it in and the CSS ships globally *and* per component.
 4. Update the tag: `<twig:Alert />` → `<twig:UI:Alert:Alert />`, or keep the short tag with `#[AsSdcComponent('Alert')]`.
-5. If the old Stimulus controller was referenced as `data-controller="alert"`, add `implements ComponentNamespaceInterface` + `use Stimulus` and switch the template to `{{ controller }}` — the identifier is now `UI--Alert--Alert`.
+5. If the old Stimulus controller was referenced as `data-controller="alert"`, move it next to the class as `Alert_controller.js` and switch the template to `{{ controller }}` — the identifier is now `UI--Alert--Alert` (before 1.0 the class also needs `implements ComponentNamespaceInterface` + `use Stimulus`).
 6. `php bin/console debug:twig-component` to confirm the name, then `debug:asset-map | grep Alert` to confirm the CSS is mapped and the template is not.
 
 Migrate leaf components (`UI/`) first: they have the fewest inbound references, and each one you move shrinks the global stylesheet.

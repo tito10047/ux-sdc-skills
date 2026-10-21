@@ -99,7 +99,14 @@ Attribute values are escaped with `htmlspecialchars(..., ENT_QUOTES)` and render
 
 ---
 
-## Stimulus Trait & ComponentNamespaceInterface
+## `{{ controller }}`, Stimulus Trait & ComponentNamespaceInterface
+
+From 1.0 both render listeners set `controller` in the variables of `PreRenderEvent` for every non-anonymous component whose class starts with `component_namespace` — no trait, no interface. The name comes from the internal `Tito10047\UX\Sdc\Service\StimulusControllerNameResolver`. Not set when:
+
+- `component_namespace` is null, or the class is outside it;
+- the component exposes `controller` itself: a public property (with `exposePublicProps`, the default) or an `#[ExposeInTemplate]` property/method named `controller` — the `Stimulus` trait is one.
+
+Anything else already in the variables is overwritten: an embedded component (`<twig:X>…</twig:X>`) receives the context of the template around it, so the `controller` found there belongs to the parent component or the page.
 
 ```php
 namespace Tito10047\UX\Sdc\Twig;
@@ -118,16 +125,17 @@ interface ComponentNamespaceInterface
 public function getController(): string
 ```
 
-Derivation: take `static::class`, remove the `component_namespace` prefix, replace `\` with `--`.
+Derivation (variable and trait alike): the class name with the `component_namespace` prefix removed, `\` → `--`, `_` → `-`, case kept — what StimulusBundle's `ControllersMapGenerator` registers for the `<Class>_controller.js` next to the class (relative path, `_controller.js` dropped, `/` → `--`, `_` → `-`). The trait uses the class that declares `use Stimulus` (`self::class`), so a subclass shares its parent's name; the variable uses the rendered class.
 
 | `component_namespace` | Class | `{{ controller }}` |
 |---|---|---|
 | `App\Component\` | `App\Component\UI\Alert\Alert` | `UI--Alert--Alert` |
 | `App\Component\` | `App\Component\Search` | `Search` |
+| `App\Component\` | `App\Component\UI\Date_Picker\Date_Picker` | `UI--Date-Picker--Date-Picker` (before 1.0: `UI--Date_Picker--Date_Picker`) |
 
-Both pieces are required: the trait gives the methods, the interface is what `ComponentRenderListener` / `DevComponentRenderListener` check with `instanceof` before calling `setComponentNamespace()`. Trait alone → `LogicException`.
+For the trait both pieces are required: the trait gives the methods, the interface is what `ComponentRenderListener` / `DevComponentRenderListener` check with `instanceof` before calling `setComponentNamespace()`. Trait alone → `LogicException: Component namespace is not set`. From 1.0 `getController()` on a class outside the namespace throws too (before: the whole class name with `--`).
 
-Also honoured on controllers: the render listeners subscribe to `kernel.controller` and inject the namespace into any controller implementing the interface (requires `symfony/ux-live-component` to be installed — the tag is only added when `AsLiveComponent` exists).
+Also honoured on controllers: the render listeners subscribe to `kernel.controller` and inject the namespace into any controller implementing the interface. Before 1.0 only with `symfony/ux-live-component` installed (the tag was added only when `AsLiveComponent` existed).
 
 ---
 
@@ -227,7 +235,7 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 | Container build (`metadata_cache` false) | `AssetComponentCompilerPass` | Deletes a leftover `sdc_metadata.php` and returns |
 | `kernel.controller` | both render listeners | Inject namespace into `ComponentNamespaceInterface` controllers |
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
-| `PreRenderEvent` | both render listeners | Override the template with the co-located one (never an explicit `template:`); register assets |
+| `PreRenderEvent` | both render listeners | Override the template with the co-located one (never an explicit `template:`); register assets; set `controller` (1.0+) |
 | `kernel.response` | `AssetResponseListener` | Replace placeholder + add `Link` preload headers, or set `X-SDC-Assets-*` |
 
 `DevComponentRenderListener` skips anonymous components (`$metadata->isAnonymous()`).
@@ -262,7 +270,7 @@ php bin/console make:sdc-component [name] [--stimulus] [--action]
 
 | File | Always | Notes |
 |---|---|---|
-| `<Name>.php` | yes | `#[AsSdcComponent]`; with `--stimulus` also `implements ComponentNamespaceInterface` + `use Stimulus` |
+| `<Name>.php` | yes | `#[AsSdcComponent]` (before 1.0, with `--stimulus` also `implements ComponentNamespaceInterface` + `use Stimulus`) |
 | `<Name>.html.twig` | yes | `attributes.defaults({class: snake_case})`, plus `stimulus_controller(controller)` with `--stimulus` |
 | `<Name>.css` | yes | `@layer components { .snake_case {} }` |
 | `<Name>_controller.js` | `--stimulus` | `/* stimulusFetch: 'lazy' */` |
