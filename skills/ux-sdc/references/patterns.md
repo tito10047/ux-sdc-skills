@@ -250,6 +250,68 @@ export default class extends Controller {
 
 ---
 
+## Nested Component as a Stimulus Target or Action
+
+A parent component's controller often needs to reach an element that another component renders — a `UI:Button` that submits the parent `Form`, a `UI:Panel` the parent toggles. Do not reach into the child's markup from the child side; hand the Stimulus attributes down from the parent, where `controller` is the parent's name.
+
+```text
+src_component/UI/Form/
+├── Form.php
+├── Form.html.twig
+└── Form_controller.js        → UI--Form--Form
+src_component/UI/Button/
+├── Button.php
+└── Button.html.twig          renders {{ attributes }} on its root
+```
+
+```twig
+{# Form.html.twig #}
+<form {{ attributes.defaults(stimulus_controller(controller)) }}>
+    {% block content %}{% endblock %}
+
+    <twig:UI:Button:Button
+        label="Save"
+        data-action="click->{{ controller }}#save"
+        {{ ...stimulus_target(controller, 'submit') }}
+    />
+</form>
+```
+
+```twig
+{# Button.html.twig — the attributes passed down end up on this element #}
+<button {{ attributes.defaults({ type: 'button', class: 'btn' }) }}>{{ label }}</button>
+```
+
+```js
+// Form_controller.js
+export default class extends Controller {
+    static targets = ['submit'];
+
+    save() { this.submitTarget.disabled = true; /* … */ }
+}
+```
+
+Why the two forms differ:
+
+- `data-action="click->{{ controller }}#save"` is an ordinary attribute: the controller name is only in the **value**, and the HTML syntax interpolates `{{ }}` in values.
+- A target puts the controller name in the attribute **name** (`data-UI--Form--Form-target="submit"`), and the pre-lexer accepts no `{{ }}` there (*Expected attribute name when parsing the "<twig:UI:Button:Button" syntax*). `{{ ...expr }}` spreads any iterable into the child's attributes: a `stimulus_target()` / `stimulus_action()` / `stimulus_controller()` result, or a hash with computed keys.
+
+```twig
+{# equivalent, without StimulusBundle's helpers #}
+<twig:UI:Button:Button label="Save" {{ ...{
+    ('data-' ~ controller ~ '-target'): 'submit',
+    'data-action': 'click->' ~ controller ~ '#save',
+} }} />
+```
+
+Rules of thumb:
+
+- The spread is compiled into the **parent's** template, so `controller` is the parent's. Inside `Button.html.twig` the same variable is the Button's own controller — never pass `controller` down as a prop expecting the child to build the attributes; the names would be the child's.
+- The child must render `{{ attributes }}` (or `attributes.defaults(...)`) on exactly the element meant to be the target. A child that renders `attributes` on a wrapper makes the wrapper the target.
+- Several targets or actions: several spreads, or one `stimulus_target(controller, 'submit save')` (space-separated target names). Every `stimulus_*()` result is iterable, so each can be spread as it is.
+
+---
+
 ## Outlets Between Two SDC Components
 
 Outlets need care because SDC controller names keep their capitals — see [gotchas.md](gotchas.md#component-controller-names-keep-their-capitals) for why (the same cause stops `xxxValueChanged()` callbacks). The working shape:
@@ -323,6 +385,43 @@ this.dispatch('next', { prefix: 'calendar', detail: { delta: 1 } });
 
 ---
 
+## Component-Local Icons (1.0+, experimental)
+
+With `symfony/ux-icons` 2.36.1+ an icon that only one component uses goes next to that component instead of into `assets/icons/`:
+
+```bash
+php bin/console ux:sdc:icons:import UI/Alert mdi:alert-circle --as=icon
+php bin/console ux:sdc:icons:import UI/Alert mdi:close
+```
+
+```text
+src_component/UI/Alert/
+├── Alert.php
+├── Alert.html.twig
+├── Alert.css
+├── icon.svg
+└── close.svg
+```
+
+```twig
+{# Alert.html.twig — bare names resolve to the files next to this template first #}
+<div {{ attributes.defaults({ class: 'alert alert-' ~ type }) }}>
+    <twig:ux:icon name="icon" class="alert__icon" />
+    {{ message }}
+    <button type="button" class="alert__close">{{ ux_icon('close') }}</button>
+</div>
+```
+
+Deleting `UI/Alert/` now also deletes its icons — the same deletion story as for CSS and controllers. Three habits keep it tidy:
+
+- **Keep icon names generic inside the component** (`icon`, `close`, `arrow`): the full name is already unique (`sdc:ui:alert:icon`), so `alert-close.svg` is redundant.
+- **Promote shared icons to `assets/icons/`.** A second component borrowing `sdc:ui:alert:close` ties itself to the `UI/Alert/` directory name; when two components need the same icon, move it to the global directory and both keep using the bare name (it falls back to the global icon).
+- **Dynamic names need the full name.** `ux_icon(type == 'error' ? 'error' : 'info')` is not a constant and resolves globally — either write `ux_icon(type == 'error' ? 'sdc:ui:alert:error' : 'sdc:ui:alert:info')` or branch with `{% if %}` around two constant calls.
+
+Page-local sections follow the same rule: `Page/Homepage/Hero/hero-badge.svg` is `sdc:page:homepage:hero:hero-badge` and lives and dies with `Hero/`.
+
+---
+
 ## Design Tokens and Global CSS First
 
 Per-component CSS still needs a predictable base. Attach shared files with a high priority so they sort ahead of everything:
@@ -337,7 +436,25 @@ namespace App\Component\Layout\Shell;
 class Shell {}
 ```
 
-Because `Shell` wraps every page, its assets are always registered, and descending priority puts them before component CSS that defaults to `0`. Combined with `@layer components { ... }` inside each component file, cascade order stops being a per-page accident.
+Because `Shell` wraps every page, its assets are always registered, and descending priority puts them before component CSS that defaults to `0`.
+
+Component stylesheets are **unlayered** — what the maker generates from 1.0, and what the bundle's docs recommend. A rule inside `@layer` loses to *every* unlayered rule, whatever its specificity; against the unlayered `app.css` of a Flex application a layered component rule never applies. Unlayered and loaded after the application's styles (the placeholder sits after the import map), a component rule wins at equal specificity, which is the behaviour people expect from "the component's own CSS".
+
+Reach for cascade layers only when the *whole* application orders its styles with them. Then declare the order once, in the token file that always loads first, and wrap every component's rules yourself — the maker writes none:
+
+```css
+/* assets/styles/tokens.css — loaded by Shell with priority 900 */
+@layer reset, tokens, components, utilities;
+```
+
+```css
+/* src_component/UI/Alert/Alert.css */
+@layer components {
+    .alert { padding: .75rem 1rem; }
+}
+```
+
+Mixing is the trap: one layered component in an otherwise unlayered application is the component whose CSS "loads but does not apply" (see [gotchas](gotchas.md#component-css-loads-but-never-applies)). Projects generated before 1.0 have `@layer components { … }` in every component file — either remove the wrapper everywhere or layer `app.css` too.
 
 ---
 
@@ -517,5 +634,6 @@ Steps:
 4. Update the tag: `<twig:Alert />` → `<twig:UI:Alert:Alert />`, or keep the short tag with `#[AsSdcComponent('Alert')]`.
 5. If the old Stimulus controller was referenced as `data-controller="alert"`, move it next to the class as `Alert_controller.js` and switch the template to `{{ controller }}` — the identifier is now `UI--Alert--Alert` (before 1.0 the class also needs `implements ComponentNamespaceInterface` + `use Stimulus`).
 6. `php bin/console debug:sdc Alert` (1.0+) to confirm the name, the co-located template, the mapped CSS and the controller in one go; before 1.0, `debug:twig-component` for the name, then `debug:asset-map | grep Alert` to confirm the CSS is mapped and the template is not.
+7. Optional (1.0+, ux-icons 2.36.1+): an SVG in `assets/icons/` that only this component uses moves next to the class; the bare `ux_icon('close')` in the template keeps working and now finds the local file first.
 
 Migrate leaf components (`UI/`) first: they have the fewest inbound references, and each one you move shrinks the global stylesheet.

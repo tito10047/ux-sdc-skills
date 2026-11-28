@@ -10,11 +10,14 @@ Give your coding agent accurate knowledge of how SDC components are discovered, 
 |---|---|
 | Setup | `ux_components_dir` ↔ `component_namespace` PSR-4 pairing, the `render_component_assets()` placeholder, Stimulus controller paths, excluding templates from the public asset map |
 | Conventions | `UI/` / `Layout/` / `Page/` layout with page-local nesting, component name derivation (`App\Component\UI\Alert\Alert` → `<twig:UI:Alert:Alert />`), exact-filename auto-discovery |
-| Page workflow | `make:sdc-component Page:Homepage --action`, co-located controllers, nested sections, and the routing config that makes it work |
+| Page workflow | `make:sdc-component Page:Homepage --action`, co-located controllers, nested sections, the derived route (`/homepage`) and detected layout, and the routing config that makes it work |
+| Maker | what each generated file looks like (unlayered CSS, `final` class), MakerBundle's harmless `--no-interaction` warning, and the PHP reserved words a component must not be named after |
 | Assets | `#[AsSdcComponent(css:, js:)]`, repeatable `#[Asset]`, priority, HTML attributes, ES module scripts, font/image preloads, CSP nonces, `AssetRegistry` dedup, `Link: preload` headers |
-| Stimulus | `{{ controller }}` and how it is named (from 1.0 without the `Stimulus` trait + `ComponentNamespaceInterface`), targets/actions/values, and what capitals in controller names break (value callbacks, outlet property names) |
+| Stimulus | `{{ controller }}` and how it is named (from 1.0 without the `Stimulus` trait + `ComponentNamespaceInterface`), targets/actions/values, passing a target or action to a nested `<twig:…>` with the `{{ ...spread }}`, and what capitals in controller names break (value callbacks, outlet property names) |
+| Icons | component-local SVG icons (1.0+, experimental): the compile-time rewrite of bare names, `sdc:` full names, `ux:sdc:icons:import`, the `ux_sdc.icons` options and their failure modes |
 | Live Components & Turbo | the `X-SDC-Assets` header (JSON, 1.0+; `X-SDC-Assets-CSS` / `-JS` before), the `sdc_loader_controller`, Turbo Frames/Streams and `data-turbo-track`, deferred components |
 | Dev vs prod | `metadata_cache`: compiler-pass metadata cache vs runtime resolution, chosen by `kernel.debug` rather than the environment name, and why "works in dev, not in prod" is almost always a stale cache |
+| Diagnostics | `debug:sdc` (the first command to run, also for Stimulus wiring — not `debug:config stimulus`), the `ux_sdc` log channel and the web profiler panel |
 
 Every claim in the skill was verified against the bundle's source and against Symfony's own code.
 

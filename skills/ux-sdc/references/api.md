@@ -12,6 +12,8 @@ From 1.0 the bundle follows semver for this, and only this (bundle README, *Back
 - **HTTP:** the `X-SDC-Assets` header, format `v: 1`, and the loader controller that reads it.
 - **Routing / logging / console:** the `type: ux_sdc` route import; the `ux_sdc` log channel; names, arguments and options of `debug:sdc` and `make:sdc-component`, plus the exit codes and JSON structure of `debug:sdc`.
 
+Not covered, and free to change in a minor release: the experimental [component icons](#component-icons-10-experimental) (the `icons` options, the `sdc:` icon names, `ux:sdc:icons:import`), the code `make:sdc-component` generates, the text output of `debug:sdc`, the wording of log messages, service IDs, other parameters and the metadata cache format.
+
 Everything else in `src/` is `@internal` — every service in [Services](#services) below included. It is documented here to explain behaviour and to read stack traces; do not inject, call, extend or construct it in application code (it may change in a minor release). Declare assets with `#[Asset]`, inspect components with `debug:sdc --format=json`, test through responses.
 
 
@@ -275,6 +277,8 @@ The bundle logs through the optional `logger` service, on the `ux_sdc` channel w
 | Container build (always, 1.0+) | `AssetComponentCompilerPass` | Lists the anonymous component templates (`anonymous_template_directory` of each main Twig path, `components/` of each namespaced one, all of `ux_components_dir`), minus the templates of component classes, for `debug:sdc`. Runs after TwigComponentPass (priority -8) |
 | Container build (`metadata_cache` true) | `AssetComponentCompilerPass` | Scans `twig.component`-tagged services and the anonymous templates, resolves metadata, dumps `sdc_metadata.php`; files it has to leave out go to the container compiler log |
 | Container build (`metadata_cache` false) | `AssetComponentCompilerPass` | Deletes a leftover `sdc_metadata.php` and returns |
+| Container build (1.0+, with ux-icons ≥ 2.36.1 enabled) | `ComponentIconsCompilerPass` | Keeps the icon services only when UXIconsBundle is enabled; hands the configured `ux_icons.aliases` to the node visitor (an alias keeps its name); on ux-icons 3 tags the component icon finder for the cache warmer; drops `ux:sdc:icons:import` without the Iconify service |
+| Twig compile (1.0+, icons on) | `ComponentIconNodeVisitor` | In a template under `ux_components_dir`, rewrites the constant first argument of `ux_icon()` and the constant `name` of `component('ux:icon', {…})` (`<twig:ux:icon>`) to `sdc:<dir>:<icon>` |
 | `kernel.controller` | both render listeners | Inject namespace into `ComponentNamespaceInterface` controllers |
 | `PostMountEvent` | both render listeners | Inject namespace into the component; prod also registers assets |
 | `PreRenderEvent` | both render listeners | Override the template with the co-located one (never an explicit `template:`); register assets; set `controller` (1.0+) |
@@ -325,14 +329,18 @@ php bin/console make:sdc-component [name] [--stimulus] [--action] [--route-path=
 
 | File | Always | Notes |
 |---|---|---|
-| `<Name>.php` | yes | `#[AsSdcComponent]` (before 1.0, with `--stimulus` also `implements ComponentNamespaceInterface` + `use Stimulus`) |
-| `<Name>.html.twig` | yes | `attributes.defaults({class: snake_case})`, plus `stimulus_controller(controller)` with `--stimulus` |
-| `<Name>.css` | yes | `@layer components { .snake_case {} }` |
-| `<Name>_controller.js` | `--stimulus` | `/* stimulusFetch: 'lazy' */` |
+| `<Name>.php` | yes | `#[AsSdcComponent] final class <Name> {}` (1.0+; before: non-final, and with `--stimulus` also `implements ComponentNamespaceInterface` + `use Stimulus`) |
+| `<Name>.html.twig` | yes | `<div {{ attributes.defaults({class: 'kebab-case'}) }}>` with a Twig comment inside; `.defaults(stimulus_controller(controller))` appended with `--stimulus` (1.0+; before: `snake_case` class and an HTML comment that reached every page) |
+| `<Name>.css` | yes | `.kebab-case { }`, **unlayered** (1.0+; before: `@layer components { .snake_case {} }`, which lost to every unlayered rule of `app.css`) |
+| `<Name>_controller.js` | `--stimulus` | `/* stimulusFetch: 'lazy' */`, empty `connect()`, a comment saying that `…ValueChanged()` callbacks do not fire for the capitalised name (1.0+; before: `console.log` in `connect()`) |
 | `<Name>Action.php` | `--action` | invokable `AbstractController` with a `#[Route]` |
 | `<Name>Action.html.twig` | `--action` | extends the application's layout, renders the component |
 
-Interactive mode asks about Stimulus (default yes) and Action (default no). Non-interactive mode generates neither unless the flag is given. `--route-path` and `--layout` imply `--action`.
+Interactive mode asks about Stimulus (default yes) and Action (default no). Non-interactive mode generates neither unless the flag is given. `--route-path` and `--layout` imply `--action`. `--stimulus` without StimulusBundle stops the command (the template would call `stimulus_controller()`); without the option, the question is not asked and a note says why.
+
+**`--no-interaction` prints a warning you can ignore.** `MakerCommand::initialize()` of MakerBundle (1.68 checked) prints `[WARNING] "make:sdc-component" is not meant to be run in non-interactive mode.` for every maker run without a terminal. It is not from this bundle, nothing is skipped, and the files are generated as the flags say. Scripts and agents should expect it on stderr and go on.
+
+**Each `name` segment is passed through `Str::asClassName()` and not validated further.** The last one is the class name: a PHP keyword or reserved type name (`List`, `Class`, `Default`, `Switch`, `Match`, `Fn`, `Array`, `Static`, `String`, `Int`, `Object`, `Null`, `Mixed`, `Self`, …) is written as `final class List` and the generated file fails to parse or compile. The maker does not refuse it (MakerBundle's `Validator::validateClassName()` would, but `generateClass()` is called directly) — choose another name; the list is in [gotchas](gotchas.md#component-name-is-a-php-reserved-word).
 
 Requires `symfony/maker-bundle` and `component_namespace`. The maker stops before writing anything when `component_namespace` is null, not autoloaded by Composer, or mapped by Composer's PSR-4 to another directory than `ux_components_dir` — the message names the setting to fix.
 
@@ -390,6 +398,46 @@ Details that matter:
 
 ---
 
+## Component Icons (1.0+, experimental)
+
+Off unless `symfony/ux-icons` ≥ 2.36.1 (the release with `IconFactory`) is installed **and** UXIconsBundle is enabled; `ux_sdc.icons.enabled: false` turns it off. Everything in `Tito10047\UX\Sdc\Icons\*` is `@internal`; the public surface — the `sdc:` names, the rewrite, the command and the options — is experimental (may change in a minor release).
+
+### Resolution
+
+In a template whose file is under `ux_components_dir`, a **constant** icon name without a prefix is rewritten at compile time to the component's full name; everything else is left as written:
+
+| Written in `UI/Alert/Alert.html.twig` | Compiled to | Renders |
+|---|---|---|
+| `ux_icon('arrow')`, `<twig:ux:icon name="arrow" />` | `sdc:ui:alert:arrow` | `UI/Alert/arrow.svg`; else (with `fallback_to_global`) the global `arrow`; else `IconNotFoundException` |
+| `ux_icon('mdi:home')` | unchanged | the global icon |
+| an alias from `ux_icons.aliases` | unchanged | the alias (aliases are resolved before any registry) |
+| `ux_icon(iconName)` (variable) | unchanged | the global icon — pass the full name in the variable if the component's is wanted |
+| `ux_icon('sdc:form:text-input:eye')` | unchanged | `Form/TextInput/eye.svg` from anywhere |
+
+The rewrite follows the file the name is *written* in: an icon inside a block passed to another component still belongs to the template that wrote it. Templates outside `ux_components_dir` (`templates/`, bundles) are never rewritten. A `subdir` moves the lookup to `<Component>/<subdir>/<icon>.svg`.
+
+### Full names
+
+`sdc:` + the directory path relative to `ux_components_dir`, each segment kebab-cased (`FormInput` → `form-input`, `HTMLEditor` → `html-editor`; `_`, ` ` and `.` become `-`), joined with `:`, + the icon name. Icon names and segments must match `[a-z0-9]+(-[a-z0-9]+)*` — a directory that cannot be expressed that way gets no component icons. The registry maps the kebab-cased segments back to the real directory names by scanning the tree once per process. The `sdc` prefix is reserved: do not configure an icon set of that name. It sits in the ux-icons registry chain at priority 20, before the local (10) and Iconify (-10) registries, so a `sdc:` name never reaches them.
+
+### `ux:sdc:icons:import`
+
+```bash
+php bin/console ux:sdc:icons:import <component> <prefix:name>... [--as=NAME] [--force|-f]
+```
+
+- `component`: a directory relative to `ux_components_dir` (`UI/Alert`), an absolute directory inside it, or a component name (`UI:Alert:Alert`, resolved through the component factory to the class's directory; a component outside `ux_components_dir` is refused).
+- `names`: Iconify names (`mdi:home`); an unknown set or icon is reported and the exit code is failure, the rest is still imported.
+- `--as`: the file name to save under; only with a single icon; must match the icon-name rule.
+- `--force`: overwrite an existing `<name>.svg`; otherwise it is skipped with a note.
+- Writes `<component dir>[/<subdir>]/<name>.svg` and prints both the bare usage (`<twig:ux:icon name="arrow" />`) and the full name for other templates. Needs ux-icons' Iconify service (the command is removed when it is absent). `ux:icons:import` is unchanged and still writes to `ux_icons.icon_dir`.
+
+### Cache
+
+Component icons go through ux-icons' icon cache like any other. On ux-icons 3 the bundle tags a finder for `cache:warmup` / `ux:icons:warm-cache`; on 2.x an icon is cached on first render. Because the rewrite is part of the compiled template, enabling the feature (or changing `subdir`) on an application with compiled templates needs a `cache:clear`.
+
+---
+
 ## Configuration Reference
 
 Full descriptions: `php bin/console config:dump-reference ux_sdc`, or the bundle's `docs/configuration.md`.
@@ -405,6 +453,10 @@ ux_sdc:
         enabled: true                                          # canBeDisabled()
     routing:
         enabled: true                                          # canBeDisabled() (1.0+): the `ux_sdc` route import, and routing.controllers on 7.4+
+    icons:                                                     # experimental (1.0+); effective only with symfony/ux-icons >= 2.36.1 enabled
+        enabled: true                                          # canBeDisabled()
+        subdir: ''                                             # folder inside the component, e.g. 'icons'
+        fallback_to_global: true                               # bare name the component lacks → ux_icons.icon_dir
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'       # scalar, not empty
     csp_nonce_provider: null                                   # service ID of a Csp\NonceProviderInterface (1.0+)
 ```
@@ -507,6 +559,6 @@ $this->assertSame('css', $assets[0]['type']);
 | Symfony | 6.4 / 7.x / 8.x |
 | `symfony/ux-twig-component` | ^2.13 \| ^3.0 |
 | Required | `symfony/asset`, `symfony/asset-mapper`, `symfony/framework-bundle`, `symfony/web-link` |
-| Optional | `symfony/ux-live-component`, `symfony/stimulus-bundle`, `symfony/maker-bundle` |
+| Optional | `symfony/ux-live-component`, `symfony/stimulus-bundle`, `symfony/maker-bundle`, `symfony/ux-icons` ^2.36.1 \| ^3.0 (component icons) |
 
 The bundle deliberately supports both Symfony UX 2 and 3; keep that range open when touching its `composer.json`.

@@ -343,9 +343,62 @@ Two different mechanisms with one letter of difference in effect:
 
 Do not create both for the same behaviour, and do not expect `Alert_controller.js` to appear in `<head>` — it is loaded by the Stimulus loader on demand. If a Stimulus controller is not loading, the cause is `stimulus.enabled: false` or a missing `symfony/stimulus-bundle`, never SDC asset discovery.
 
+### `{{ }}` in an attribute name of a nested `<twig:…>`
+
+```twig
+{# ❌ Twig\Error\SyntaxError: Expected attribute name when parsing the "<twig:UI:Button:Button" syntax #}
+<twig:UI:Button:Button data-{{ controller }}-target="submit" />
+
+{# ✅ the controller name in a value is fine, in a name it needs the spread #}
+<twig:UI:Button:Button
+    data-action="click->{{ controller }}#save"
+    {{ ...stimulus_target(controller, 'submit') }}
+/>
+```
+
+The HTML component syntax reads an attribute name literally; `{{ }}` is only interpolated in values. `{{ ...expr }}` merges any iterable (a `stimulus_*()` result, a hash with computed keys like `('data-' ~ controller ~ '-target'): 'submit'`) into the child's attributes. The child has to render `{{ attributes }}` on the element meant to be the target. Full pattern: [patterns.md](patterns.md#nested-component-as-a-stimulus-target-or-action).
+
 ### Uppercase in data attribute names
 
 `data-UI--Alert--Alert-target` looks wrong but works: HTML attribute names are matched case-insensitively. Still, keep generating them from `{{ controller }}` rather than typing them — hand-written casing drifts.
+
+---
+
+## Maker
+
+### `"make:sdc-component" is not meant to be run in non-interactive mode`
+
+```
+ [WARNING] "make:sdc-component" is not meant to be run in non-interactive mode.
+```
+
+Printed by MakerBundle itself (`MakerCommand::initialize()`, 1.68 checked) for **every** `make:*` command run with `--no-interaction` / `-n` or without a TTY — scripts, CI, agents. Nothing is skipped: the files are generated as the flags say (`--stimulus`, `--action`, `--route-path`, `--layout`; without a flag, no controller and no action). Treat it as noise; do not add `--stimulus` or rerun interactively "to fix it". The bundle cannot suppress it.
+
+### Component name is a PHP reserved word
+
+The last segment of the name becomes the class name, unvalidated:
+
+```bash
+php bin/console make:sdc-component UI:List     # final class List  → PHP Parse error: unexpected token "list", expecting identifier
+php bin/console make:sdc-component UI:String   # final class String → Fatal error: Cannot use "String" as a class name as it is reserved
+```
+
+The maker writes the files and reports success; the first request (or `cache:clear`, `lint:container`) fails. Delete the directory and choose another name. Rejected by PHP 8.x as a class name:
+
+| Kind | Names |
+|---|---|
+| Keywords (parse error) | `Abstract`, `And`, `Array`, `As`, `Break`, `Callable`, `Case`, `Catch`, `Class`, `Clone`, `Const`, `Continue`, `Declare`, `Default`, `Die`, `Do`, `Echo`, `Else`, `ElseIf`, `Empty`, `EndDeclare`, `EndFor`, `EndForeach`, `EndIf`, `EndSwitch`, `EndWhile`, `Eval`, `Exit`, `Extends`, `Final`, `Finally`, `Fn`, `For`, `Foreach`, `Function`, `Global`, `Goto`, `If`, `Implements`, `Include`, `IncludeOnce`, `InstanceOf`, `InsteadOf`, `Interface`, `Isset`, `List`, `Match`, `Namespace`, `New`, `Or`, `Print`, `Private`, `Protected`, `Public`, `Readonly`, `Require`, `Return`, `Static`, `Switch`, `Throw`, `Trait`, `Try`, `Unset`, `Use`, `Var`, `While`, `Xor`, `Yield` |
+| Reserved type names (compile error) | `Bool`, `False`, `Float`, `Int`, `Iterable`, `Mixed`, `Never`, `Null`, `Object`, `Parent`, `Self`, `String`, `True`, `Void` |
+
+Case does not matter (`List`, `LIST`, `list` are all rejected). Namespace segments are free since PHP 8.0 (`UI:List:Items` is `App\Component\UI\List\Items` and compiles), but a directory called `List` next to a class `Items` still confuses readers — prefer `ItemList`, `TodoList`, `StringField`, `DefaultLayout`, `ClassBadge`, `Switcher`. `Enum`, `Resource` and `Numeric` are accepted by PHP; `Str::asClassName()` also turns `date-picker` into `DatePicker`, so a lowercase or dashed name is not the problem, only the resulting word.
+
+### Component CSS loads but never applies
+
+`debug:sdc` shows the stylesheet, the Network tab shows it loaded, yet the rules do nothing while the same selector in `app.css` wins — the component file wraps its rules in `@layer components { … }` and `app.css` is unlayered. A layered rule loses to **every** unlayered one, whatever its specificity (`!important` reverses the order, which is no fix). Projects scaffolded before 1.0 have the wrapper in every generated stylesheet; from 1.0 the maker generates unlayered CSS. Remove the wrapper, or layer the whole application and declare the order once (`@layer reset, tokens, components;`) — see [patterns](patterns.md#design-tokens-and-global-css-first). Never half-way.
+
+### Generated page: route, layout, block
+
+From 1.0 `--action` derives the route from the name (`Page:Homepage` → `/homepage`, `app_homepage`; `Page:Blog:BlogPost` → `/blog/blog-post`, `app_blog_blog_post`; a leading `Page` is dropped, nothing else) and extends `layout.html.twig` with its `content` block when Twig finds that template, else `base.html.twig` with `body`. Two stops to know: *The action template has no layout to extend* (neither template exists → `--layout=…`) and *has none of the blocks "content", "body"* (add one, or `--layout`). Before 1.0 every page got `/en`, `app.<name>`, and `layout.html.twig`/`content` unconditionally — a page that 404s or renders blank right after generating on an old version is that. `--route-path` must start with `/`.
 
 ---
 
@@ -449,6 +502,46 @@ templates/components/Card.html.twig     <twig:Card>            template found, C
 - **No `{{ controller }}`** for anonymous components — the bundle cannot tell where the template file lives without a filesystem lookup on every render. Write the name: `{{ stimulus_controller('Notice--Notice') }}` for `src_component/Notice/Notice_controller.js`. Inside a class component, `controller` in an embedded anonymous component is the parent's (inherited context).
 - **`auto_discovery: false`** leaves them without assets — there is no attribute to declare any with.
 - **With `metadata_cache: true`**, a CSS/JS file or anonymous component added after the build needs `cache:clear`, as for classes. `debug:sdc` (which lists them, marked `(anonymous)`) builds its list of anonymous components with the container in both modes.
+
+---
+
+## Component Icons
+
+Experimental in 1.0 (`icons` options, `sdc:` names and `ux:sdc:icons:import` may change in a minor release). The feature is **silently off** when `symfony/ux-icons` is older than 2.36.1 (no `IconFactory`), not installed, or installed without UXIconsBundle enabled — the bundle removes its icon services instead of failing. First check: `composer show symfony/ux-icons` and `debug:container ux_sdc.icons.registry`.
+
+### The global icon renders instead of the component's
+
+- **Template outside `ux_components_dir`.** Only templates whose file sits under the component directory are rewritten. A component class in `src/Twig/Components/` with its template in `templates/components/` gets no component icons (the class's directory does not matter, the template's does). Move the component.
+- **Compiled before the feature was on.** The rewrite happens at Twig compile time; a template compiled earlier keeps the bare name. `cache:clear` once after enabling (also after changing `icons.subdir`).
+- **The name is not a constant.** `ux_icon(iconName)`, `ux_icon('arrow-' ~ dir)`, `<twig:ux:icon :name="icon" />` are left alone and resolve globally. Use the full name in the expression (`'sdc:ui:alert:arrow-' ~ dir`) or branch on constants.
+- **The name is an alias** (`ux_icons.aliases`). Aliases are resolved before any registry sees the name and are deliberately not rewritten.
+- **The name is prefixed** (`mdi:home`). Prefixed names are global by definition.
+- **The file is in a subfolder** but `icons.subdir` is `''` (or the reverse). The lookup is `<Component>[/<subdir>]/<name>.svg`, nothing else.
+- **The file name does not match ux-icons' rule** — lowercase letters, digits and dashes (`Arrow.svg`, `arrow_right.svg` are never found). A directory segment that cannot be kebab-cased into `[a-z0-9-]+` disables component icons for that directory.
+
+### `The component icon "sdc:…" does not exist`
+
+`fallback_to_global: false` and the bare name has no file in the component directory. Add the file (`ux:sdc:icons:import`), or keep the fallback. With `ux_icons.ignore_not_found: true` the icon is skipped instead.
+
+### A borrowed icon breaks after a rename
+
+`sdc:ui:alert:arrow` is built from the directory path. Renaming `Alert/` to `Notice/`, or moving it into `Layout/`, changes the full name for every template that borrows it; the owner's bare `ux_icon('arrow')` keeps working. Share icons through `assets/icons/`, not through borrowing.
+
+### `ux:sdc:icons:import` complains
+
+- *"…" is neither a component nor a directory inside "…"* — pass a directory relative to `ux_components_dir` (`UI/Alert`) or an exact component name (`UI:Alert:Alert`, not `Alert`).
+- *does not live in the components directory* — the component name resolved to a class outside `ux_components_dir`; its templates would not be rewritten anyway.
+- *The --as option can be used with a single icon only* / *is not a valid icon name* — one icon per `--as`, lowercase-digits-dashes.
+- *Skipped …, … already exists (use --force)* — not an error; the existing file is kept.
+- The command is missing from `list` — ux-icons' Iconify service is absent (ux-icons too old, or the bundle disabled).
+
+### Icon set named `sdc`
+
+The `sdc` prefix is reserved for component icons; a `ux_icons.icon_sets.sdc` entry may carry `icon_attributes` for them (`class: icon`), but a *registry* or icon directory of that name is shadowed — the component registry sits at priority 20, ahead of the local (10) and Iconify (−10) registries.
+
+### Cache warmup on ux-icons 2
+
+Only ux-icons 3 lets bundles add icons to `cache:warmup` / `ux:icons:warm-cache`; on 2.x a component icon is cached on its first render. Not a bug; upgrade for warm caches in prod.
 
 ---
 
@@ -572,8 +665,10 @@ php bin/console debug:twig-component
 # Is the CSS a mapped asset? Are templates leaking?
 php bin/console debug:asset-map | grep -i alert
 
-# Are BOTH Stimulus controller paths registered?
-php bin/console debug:config stimulus
+# Is the component's Stimulus controller registered under the name {{ controller }} produces?
+php bin/console debug:sdc UI:Alert:Alert        # "Stimulus controller" column / JSON stimulus_controller.registered
+# NOT debug:config stimulus: it prints only your own controller_paths and never the component directory,
+# which a compiler pass appends afterwards -- its output says nothing about component controllers (1.0+)
 
 # Which listener is active?
 php bin/console debug:event-dispatcher kernel.response
@@ -622,3 +717,10 @@ php bin/console lint:container
 | `--action` page 404s | No `type: ux_sdc` import (or `routing.controllers` on 7.4+), or `ux_sdc.routing.enabled: false` |
 | Every page fails: *The "…/src_component" directory does not exist* | ux-sdc < 1.0 installed before `ux_components_dir` exists: create it. From 1.0 a missing directory is left out; in prod, `cache:clear` once it exists |
 | Templates visible under `/assets/` | ux-sdc < 1.0 without `excluded_patterns`, or `exclude_templates_from_asset_map: false` |
+| `[WARNING] "make:sdc-component" is not meant to be run in non-interactive mode` | MakerBundle's generic `--no-interaction` warning; files are generated as the flags say — ignore |
+| Generated class: *unexpected token "list", expecting identifier* / *Cannot use "String" as a class name as it is reserved* | The component name is a PHP keyword or reserved type — rename (see [Maker](#component-name-is-a-php-reserved-word)) |
+| Component CSS loads but `app.css` always wins | `@layer components { … }` in the component file (pre-1.0 scaffold) against an unlayered `app.css` — remove the wrapper or layer everything |
+| `Expected attribute name when parsing the "<twig:…" syntax` | `{{ }}` in an attribute *name* of a nested component — spread it: `{{ ...stimulus_target(controller, 'x') }}` |
+| `--action` page at `/en`, route `app.<name>`, blank page | ux-sdc < 1.0 maker; from 1.0 the route is derived from the name and the layout detected |
+| Component icon renders the global one / *Unable to find icon* | ux-icons < 2.36.1 or bundle off; template outside `ux_components_dir`; compiled before enabling (`cache:clear`); non-constant, aliased or prefixed name — see [Component Icons](#component-icons) |
+| `The component icon "sdc:…" does not exist` | `fallback_to_global: false` and no `<name>.svg` in the component directory |

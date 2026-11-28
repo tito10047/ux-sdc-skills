@@ -1,6 +1,6 @@
 ---
 name: ux-sdc
-description: 'tito10047/ux-sdc -- Single Directory Components for Symfony UX: one directory per component holding its PHP class, Twig template, CSS and JS, with automatic registration, template mapping and per-render asset injection into <head>. Use when restructuring components so each lives in its own directory, when a component CSS/JS file is not injected, when configuring ux_components_dir / component_namespace, when deriving Stimulus controller names, or when SDC assets must load after a LiveComponent AJAX re-render or in a Turbo Frame/Stream. Code triggers: AsSdcComponent, Tito10047\UX\Sdc, ux_sdc, render_component_assets(), sdc_loader_controller, make:sdc-component, ComponentNamespaceInterface, X-SDC-Assets, data-turbo-track, src_component. Also trigger when the user asks "how do I keep component PHP, Twig and CSS in one folder", "why is my component CSS not loaded", "how do I scaffold an SDC component". Do NOT trigger for plain TwigComponent/LiveComponent questions unrelated to co-locating files or per-component assets, or for Drupal SDC.'
+description: 'tito10047/ux-sdc -- Single Directory Components for Symfony UX: one directory per component holding its PHP class, Twig template, CSS and JS, with automatic registration, template mapping and per-render asset injection into <head>. Use when restructuring components so each lives in its own directory, when a component CSS/JS file is not injected, when configuring ux_components_dir / component_namespace, when deriving Stimulus controller names, when SDC assets must load after a LiveComponent AJAX re-render or in a Turbo Frame/Stream, when an SVG icon should live in the component directory (sdc: icon names, ux:sdc:icons:import), or when a nested <twig:…> component must become a Stimulus target/action of its parent. Code triggers: AsSdcComponent, Tito10047\UX\Sdc, ux_sdc, render_component_assets(), sdc_loader_controller, make:sdc-component, debug:sdc, ComponentNamespaceInterface, X-SDC-Assets, data-turbo-track, src_component, ux:sdc:icons:import, sdc:, ux_sdc.icons. Also trigger when the user asks "how do I keep component PHP, Twig and CSS in one folder", "why is my component CSS not loaded", "how do I scaffold an SDC component", "how do I keep an icon next to my component", "why is make:sdc-component warning about non-interactive mode". Do NOT trigger for plain TwigComponent/LiveComponent questions unrelated to co-locating files or per-component assets, or for Drupal SDC.'
 license: MIT
 metadata:
   author: Jozef Môstka
@@ -114,8 +114,11 @@ implements ComponentNamespaceInterface Lets the bundle inject the namespace (bef
 {{ render_component_assets() }}        Placeholder in <head> where assets land
 {{ sdc_loader_controller }}            Global: the bundle's loader controller name
 make:sdc-component UI:Alert            Scaffold a component directory
-make:sdc-component Page:Home --action  Scaffold a page plus its co-located route
+make:sdc-component Page:Home --action  Scaffold a page plus its co-located route (/home, layout detected)
 debug:sdc [name] [--strict]            What each component gets, and what keeps it from loading (1.0+)
+<twig:ux:icon name="arrow" />          In a component template: its own arrow.svg, else the global icon (1.0+, experimental)
+sdc:ui:alert:arrow                     The same icon by its full name, from any template
+ux:sdc:icons:import UI/Alert mdi:home  Import Iconify icons into the component directory
 Profiler panel "UX SDC"                What one request rendered, loaded, and got wrong (1.0+, debug)
 <twig:Notice:Notice />                 Anonymous: src_component/Notice/Notice.html.twig + .css/.js (1.0+)
 ```
@@ -156,7 +159,9 @@ Creates `<ux_components_dir>/UI/Alert/` with `Alert.php`, `Alert.html.twig`, `Al
 php bin/console make:sdc-component Page:Homepage:Hero   # -> Page/Homepage/Hero/
 ```
 
-In non-interactive mode neither the Stimulus controller nor the Action is generated unless the flag is passed.
+In non-interactive mode neither the Stimulus controller nor the Action is generated unless the flag is passed. MakerBundle then prints a yellow `"make:sdc-component" is not meant to be run in non-interactive mode.` before anything happens — its generic warning for every `make:*` command run with `--no-interaction`. The files are generated exactly as the flags say; **ignore it**.
+
+**The last segment becomes the class name, and PHP must accept it.** The maker does not check: `make:sdc-component UI:List` writes `final class List` and the file does not parse (*syntax error, unexpected token "list", expecting identifier*); `UI:String` writes a class PHP refuses as a reserved type (*Cannot use "String" as a class name as it is reserved*). Never name a component `List`, `Class`, `Default`, `Switch`, `Match`, `Fn`, `Function`, `Array`, `Static`, `Print`, `Echo`, `New`, `Use`, `Return`, `String`, `Int`, `Float`, `Bool`, `Object`, `Mixed`, `Null`, `True`, `False`, `Void`, `Never`, `Iterable`, `Self`, `Parent` or any other PHP keyword or type name — `ItemList`, `TodoList`, `StringField`, `DefaultLayout` instead. A reserved word as a *directory* segment (`List:Items`) is accepted by PHP 8; avoid it anyway, it is confusing. The full list is in [gotchas](references/gotchas.md#component-name-is-a-php-reserved-word).
 
 ### Routed pages: `--action`
 
@@ -195,10 +200,10 @@ class Alert
 
 ```css
 /* src_component/UI/Alert/Alert.css */
-@layer components {
-    .alert { padding: .75rem 1rem; border-radius: .25rem; }
-}
+.alert { padding: .75rem 1rem; border-radius: .25rem; }
 ```
+
+Component CSS is **unlayered**, like what the maker generates from 1.0 (`.alert {}`, kebab-cased from the class name): a rule inside `@layer` loses to every unlayered rule of the application, whatever its specificity, so a layered component stylesheet would never beat Flex's `app.css`. Loaded after the application's styles (the placeholder sits after the import map), an unlayered rule wins at equal specificity. Wrap component rules in `@layer components { … }` only in an application that orders *all* its styles with layers — see [patterns](references/patterns.md#design-tokens-and-global-css-first). Before 1.0 the maker generated `@layer components { .snake_case {} }`.
 
 ## Component Attributes
 
@@ -311,6 +316,25 @@ Everything else in the template is built from that same `controller` variable:
 }) }}>
 ```
 
+**A nested `<twig:…>` as target or action of the parent's controller.** Attributes that are not props of the child land in its `attributes` and are rendered on its root element. An action is a plain attribute, because only its *value* contains `{{ controller }}`. A target attribute has the controller in its *name* (`data-UI--Form--Form-target`), and the HTML syntax accepts no `{{ }}` in an attribute name (*Expected attribute name when parsing the "<twig:…" syntax*) — use the `{{ ...expr }}` spread, which merges any iterable into the child's attributes:
+
+```twig
+{# Form.html.twig — the Button's root element becomes Form's "submit" target #}
+<twig:UI:Button:Button
+    label="Save"
+    data-action="click->{{ controller }}#save"
+    {{ ...stimulus_target(controller, 'submit') }}
+/>
+
+{# the same with computed keys, when StimulusBundle's helpers do not fit #}
+<twig:UI:Button:Button label="Save" {{ ...{
+    ('data-' ~ controller ~ '-target'): 'submit',
+    'data-action': 'click->' ~ controller ~ '#save',
+} }} />
+```
+
+`controller` here is the *parent's* (the spread is compiled in the parent's template); inside `Button.html.twig` the same variable names the Button's own controller. The child must render `{{ attributes }}` on its root — `attributes.defaults(...)` keeps them. See [patterns](references/patterns.md#nested-component-as-a-stimulus-target-or-action).
+
 **Controller names keep their capitals, and Stimulus expects lowercase.** `UI--Calendar--Month` is what StimulusBundle registers, so `{{ controller }}` must be that too — with two consequences (Stimulus 3.2):
 
 - `xxxValueChanged()` is never called when the value attribute is in the markup (also not after `this.xValue = …` or a Live re-render). Reading and writing `this.xValue` works: read it where you need it and call the reaction yourself.
@@ -368,6 +392,51 @@ Without it, a component that first appears through a Live re-render (a modal, a 
 - **Frames / Streams**: a `Turbo-Frame` request (even when answered with a whole page with the placeholder), a `text/vnd.turbo-stream.html` response or the `turbo_stream` request format gets the `X-SDC-Assets` header instead of tags; the same loader adds the missing assets on `turbo:before-fetch-response`.
 - Any other HTML response **without** the placeholder (htmx partial, your own `fetch()`) also gets the header — read it yourself if you insert fragments without Turbo/Live.
 
+## Component Icons (1.0+, experimental)
+
+An SVG used by one component can live in that component's directory instead of `assets/icons/`. Needs `symfony/ux-icons` 2.36.1+ or 3.x with its bundle enabled; without it the feature is silently off. **Experimental**: the `icons` options, the `sdc:` names and `ux:sdc:icons:import` are outside the 1.0 backward-compatibility promise.
+
+```text
+src_component/UI/Alert/
+├── Alert.php
+├── Alert.html.twig
+├── Alert.css
+└── arrow.svg          ← used by Alert only
+```
+
+```twig
+{# Alert.html.twig: a bare, constant name is looked up in the component's directory first #}
+<twig:ux:icon name="arrow" class="w-4" />   {# UI/Alert/arrow.svg #}
+{{ ux_icon('arrow') }}                      {# the same #}
+{{ ux_icon('star') }}                       {# no star.svg here: the global assets/icons/star.svg (fallback_to_global) #}
+<twig:ux:icon name="mdi:home" />            {# prefixed: global, untouched #}
+```
+
+There is no new Twig function: the bundle rewrites the constant name when Twig **compiles** a template that lives in `ux_components_dir` — `'arrow'` in `UI/Alert/Alert.html.twig` becomes `'sdc:ui:alert:arrow'`, and a registry in the ux-icons chain serves `sdc:` names from the component directory, falling back to the global icon. Rendering does no extra work, templates outside `ux_components_dir` are never touched, and a variable name (`ux_icon(iconName)`) is not rewritten: it resolves globally. After enabling the feature, `cache:clear` once so existing templates compile again.
+
+Every component icon also has a **full name**, usable from any template: `sdc:` + the directory path below `ux_components_dir`, each segment kebab-cased, `:`-joined + the icon — `UI/Alert/arrow.svg` → `sdc:ui:alert:arrow`, `Form/TextInput/eye.svg` → `sdc:form:text-input:eye`, `UI/HTMLEditor/bold.svg` → `sdc:ui:html-editor:bold`, a top-level `src_component/logo.svg` → `sdc:logo`. The name follows the directory: rename or move `Alert/` and every borrower breaks — an icon several components share belongs in `assets/icons/`.
+
+```bash
+php bin/console ux:sdc:icons:import UI/Alert mdi:home mdi:close        # → UI/Alert/home.svg, close.svg
+php bin/console ux:sdc:icons:import UI:Alert:Alert tabler:arrow-right --as=arrow   # by component name; --as needs exactly one icon
+php bin/console ux:sdc:icons:import UI/Alert mdi:home --force          # overwrite an existing file
+```
+
+`ux:icons:import` always writes to the global directory, hence the bundle's own command (same Iconify service). Icons are saved under their bare name, which is how the template asks for them; icon file names follow ux-icons' rule — lowercase letters, digits, dashes. Do not name an icon set `sdc`: the prefix is reserved.
+
+```yaml
+ux_sdc:
+    icons:
+        enabled: true             # false turns the feature off
+        subdir: ''                # 'icons' → UI/Alert/icons/arrow.svg
+        fallback_to_global: true  # false: a bare name the component lacks is an IconNotFoundException
+ux_icons:
+    icon_sets:
+        sdc: { icon_attributes: { class: 'icon' } }   # attributes for every component icon
+```
+
+ux-icons' cache, `ignore_not_found` and `default_icon_attributes` apply as to any icon; on ux-icons 3 component icons are part of `cache:warmup` / `ux:icons:warm-cache`, on 2.x each is cached on first render. See [gotchas](references/gotchas.md#component-icons) for what goes wrong.
+
 ## Dev vs Prod: `metadata_cache`
 
 `ux_sdc.metadata_cache` picks the metadata pipeline: `auto` (default), `true` or `false`. `auto` follows `kernel.debug`, **not** the environment name — debug on → `false`, debug off → `true`. So `dev` gets runtime resolution, `prod` gets the cache, and a `staging` or `prod_debug` environment gets whatever its `APP_DEBUG` says.
@@ -413,6 +482,12 @@ ux_sdc:
     # Keep the *.twig files of ux_components_dir out of the asset map (1.0+)
     exclude_templates_from_asset_map: true
 
+    # Experimental (1.0+): SVG icons in the component directory, with ux-icons 2.36.1+
+    icons:
+        enabled: true
+        subdir: ''                 # 'icons' → <Component>/icons/<name>.svg
+        fallback_to_global: true   # unknown bare name → the global icon
+
     # HTML marker that render_component_assets() emits and the response
     # listener replaces
     placeholder: '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'
@@ -434,18 +509,19 @@ Because it *prepends* rather than appends, do not declare the same namespace aga
 
 **Production does no discovery.** With `metadata_cache` on (the default without debug), everything is resolved in `AssetComponentCompilerPass` at container build time. If prod behaves differently from dev, the metadata cache is stale — clear it before debugging anything else.
 
-**Only the public API is stable (1.0+).** Attributes, the `Stimulus` trait, `ComponentNamespaceInterface`, `NonceProviderInterface`, the `ux_sdc` config, `%ux_sdc.ux_components_dir%`, `render_component_assets()`, the `X-SDC-Assets` v1 header, the `ux_sdc` route import and log channel, and the `debug:sdc`/`make:sdc-component` interfaces. Registries, resolvers, listeners and compiler passes are `@internal`: never call them from application code. `%app.ui_components.dir%` is deprecated (removed in 2.0).
+**Only the public API is stable (1.0+).** Attributes, the `Stimulus` trait, `ComponentNamespaceInterface`, `NonceProviderInterface`, the `ux_sdc` config, `%ux_sdc.ux_components_dir%`, `render_component_assets()`, the `X-SDC-Assets` v1 header, the `ux_sdc` route import and log channel, and the `debug:sdc`/`make:sdc-component` interfaces. Registries, resolvers, listeners and compiler passes are `@internal`: never call them from application code. `%app.ui_components.dir%` is deprecated (removed in 2.0). The component icons feature (`icons` options, `sdc:` names, `ux:sdc:icons:import`) is experimental and outside the promise, as is the code the maker generates.
 
 **`#[AsSdcComponent]` is `#[AsTwigComponent]`.** Props, slots, `PreMount`/`PostMount`, `ExposeInTemplate`, `{% props %}` of anonymous components — all unchanged. Reach for the TwigComponent and LiveComponent skills for those.
 
 ## References
 
-- **Full API** (what is public API from 1.0, attributes and why one is enough, internal services, events, Twig functions, maker and `--action`, config and what the bundle prepends): [references/api.md](references/api.md)
-- **Patterns** (page-nesting convention, the `--action` page workflow, Stimulus outlets, design tokens by priority, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
-- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, the `--action` route import, Stimulus controller paths, undefined `{{ controller }}`, capitals in controller names (value callbacks, outlet properties), stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, anonymous components, the bundle's log messages, debugging checklist): [references/gotchas.md](references/gotchas.md)
+- **Full API** (what is public API from 1.0, attributes and why one is enough, internal services, events, Twig functions, maker and `--action` and what it generates, component icons and `ux:sdc:icons:import`, config and what the bundle prepends): [references/api.md](references/api.md)
+- **Patterns** (page-nesting convention, the `--action` page workflow, nested components as Stimulus targets/actions, Stimulus outlets, design tokens by priority and cascade layers, component-local icons, Live and deferred components, migration): [references/patterns.md](references/patterns.md)
+- **Gotchas** (stacked attributes, missing placeholder, filename mismatches, the `--action` route import, maker warnings and reserved names, Stimulus controller paths, undefined `{{ controller }}`, capitals in controller names (value callbacks, outlet properties), `{{ }}` in a nested component's attribute name, stale prod cache, missing `sdc_metadata.php`, components outside `ux_components_dir`, asset map leakage, Live AJAX, anonymous components, component icons, the bundle's log messages, debugging checklist starting with `debug:sdc`): [references/gotchas.md](references/gotchas.md)
 
 ## See Also
 
 - **twig-component** — props, slots, attributes, anonymous components. `#[AsSdcComponent]` inherits all of it.
 - **live-component** — `LiveProp`, `LiveAction`, `data-model`, forms. SDC only changes where the files live and how assets reach the browser.
 - **stimulus** — controller anatomy, targets, values. SDC decides the controller *name*; the controller itself is ordinary Stimulus.
+- **ux-icons** — `ux_icon()`, icon sets, aliases, `ux:icons:import`/`lock`. SDC only adds the component-directory lookup and the `sdc:` names on top.
