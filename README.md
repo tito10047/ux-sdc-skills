@@ -8,16 +8,15 @@ Give your coding agent accurate knowledge of how SDC components are discovered, 
 
 | Area | Contents |
 |---|---|
-| Setup | `ux_components_dir` ↔ `component_namespace` PSR-4 pairing, the `render_component_assets()` placeholder, Stimulus controller paths, excluding templates from the public asset map |
-| Conventions | `UI/` / `Layout/` / `Page/` layout with page-local nesting, component name derivation (`App\Component\UI\Alert\Alert` → `<twig:UI:Alert:Alert />`), exact-filename auto-discovery |
-| Page workflow | `make:sdc-component Page:Homepage --action`, co-located controllers, nested sections, the derived route (`/homepage`) and detected layout, and the routing config that makes it work |
-| Maker | what each generated file looks like (unlayered CSS, `final` class), MakerBundle's harmless `--no-interaction` warning, and the PHP reserved words a component must not be named after |
-| Assets | `#[AsSdcComponent(css:, js:)]`, repeatable `#[Asset]`, priority, HTML attributes, ES module scripts, font/image preloads, CSP nonces, `AssetRegistry` dedup, `Link: preload` headers |
-| Stimulus | `{{ controller }}` and how it is named (from 1.0 without the `Stimulus` trait + `ComponentNamespaceInterface`), targets/actions/values, passing a target or action to a nested `<twig:…>` with the `{{ ...spread }}`, and what capitals in controller names break (value callbacks, outlet property names) |
-| Icons | component-local SVG icons (1.0+, experimental): the compile-time rewrite of bare names, `sdc:` full names, `ux:sdc:icons:import`, the `ux_sdc.icons` options and their failure modes |
-| Live Components & Turbo | the `X-SDC-Assets` header (JSON, 1.0+; `X-SDC-Assets-CSS` / `-JS` before), the `sdc_loader_controller`, Turbo Frames/Streams and `data-turbo-track`, deferred components |
-| Dev vs prod | `metadata_cache`: compiler-pass metadata cache vs runtime resolution, chosen by `kernel.debug` rather than the environment name, and why "works in dev, not in prod" is almost always a stale cache |
-| Diagnostics | `debug:sdc` (the first command to run, also for Stimulus wiring — not `debug:config stimulus`), the `ux_sdc` log channel and the web profiler panel |
+| Setup | `ux_components_dir` ↔ `component_namespace` PSR-4 pairing, the `render_component_assets()` placeholder after the import map, the route import, the full `ux_sdc` configuration, `metadata_cache`, CSP nonces |
+| Components | one attribute per class, name derivation (`App\Component\UI\Alert\Alert` → `<twig:UI:Alert:Alert />`), exact-filename discovery, anonymous components, the `UI/` / `Layout/` / `Page/` structure with page-local nesting, migration |
+| Assets | `#[Asset]` (css/js/font/image, priority, attributes), ES module scripts and relative imports, unlayered component CSS vs cascade layers, design tokens, vendor libraries, what a page gets |
+| Stimulus | `{{ controller }}` without trait or interface, targets on nested `<twig:…>` via `{{ ...spread }}`, what capitals in controller names break (value callbacks, outlet properties), controller paths |
+| Live Components & Turbo | the loader on `<body>`, the `X-SDC-Assets` header, Turbo Drive `data-turbo-track`, Frames and Streams, deferred components |
+| Maker | `make:sdc-component` and `--action` pages (derived route, detected layout), the page workflow, MakerBundle's harmless `--no-interaction` warning, PHP reserved words a component must not be named after |
+| Icons | component-local SVG icons (experimental): bare names rewritten at compile time, `sdc:` full names, `ux:sdc:icons:import` |
+| Diagnostics | `debug:sdc` first (also for Stimulus wiring), the profiler panel, log messages, stale metadata cache in prod, testing, a symptom table |
+| Upgrade | everything that differs on ux-sdc 0.4 and what to change for 1.0 |
 
 Every claim in the skill was verified against the bundle's source and against Symfony's own code.
 
@@ -44,18 +43,24 @@ git clone https://github.com/tito10047/ux-sdc-skills.git
 
 ```text
 skills/ux-sdc/
-├── SKILL.md                  Core concepts, setup, naming, assets, Stimulus, Live
-└── references/
-    ├── api.md                Attributes, services, events, Twig, maker, config
-    ├── patterns.md           Project structure, page actions, outlets, Live, migration
-    └── gotchas.md            Failure modes, root causes, debugging checklist
+├── SKILL.md                      Overview, setup, the rules that prevent most failures, quick reference, navigation
+└── references/                   One file per domain, loaded on demand; each has a table of contents and a symptom table
+    ├── setup.md                  Installation, configuration reference, metadata_cache, CSP, what the bundle prepends
+    ├── components.md             Attributes, naming, co-located files, templates, anonymous components, structure, migration
+    ├── assets.md                 #[Asset], ES modules and imports, fonts/images, priority, cascade layers, patterns
+    ├── stimulus.md               {{ controller }}, nested targets via spread, capitals (values, outlets), controller paths
+    ├── live-and-turbo.md         Loader controller, X-SDC-Assets header, Turbo Drive/Frames/Streams, deferred components
+    ├── maker.md                  make:sdc-component, --action pages, the page workflow, warnings, names PHP rejects
+    ├── icons.md                  Component-local SVG icons (experimental), sdc: names, ux:sdc:icons:import
+    ├── diagnostics.md            debug:sdc, profiler panel, logs, dev vs prod, testing, symptom table
+    └── upgrade-from-0.4.md       Everything that differs on 0.4 and what to change when upgrading
 ```
 
-`SKILL.md` is what the agent loads first; the references are read on demand.
+`SKILL.md` (about 150 lines) is what the agent loads first; it says which reference to read for which task, following the [Agent Skills](https://agentskills.io/specification) guidance on progressive disclosure.
 
 ## Companion skills
 
-This skill covers only what SDC adds. For the Symfony UX packages underneath it — TwigComponent, LiveComponent, Stimulus, Turbo, UX Icons, UX Map — use [`smnandre/symfony-ux-skills`](https://github.com/smnandre/symfony-ux-skills), whose structure this repository follows.
+This skill covers only what SDC adds. For the Symfony UX packages underneath it — TwigComponent, LiveComponent, Stimulus, Turbo, UX Icons, UX Map — use [`smnandre/symfony-ux-skills`](https://github.com/smnandre/symfony-ux-skills).
 
 ## License
 
