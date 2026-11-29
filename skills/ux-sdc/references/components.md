@@ -66,6 +66,7 @@ Next to `Alert.php` the bundle looks for exactly these names, case-sensitive:
 |---|---|
 | `Alert.html.twig` | template |
 | `Alert.css` | stylesheet, injected when the component renders |
+| `Alert.scss` | instead of `Alert.css`, with `symfonycasts/sass-bundle` 0.10+; wins over a `.css` next to it (see [assets.md](assets.md#sass-stylesheets-alertscss)) |
 | `Alert.js` | module script, injected when the component renders |
 | `Alert_controller.js` | Stimulus controller, loaded lazily by StimulusBundle (**not** injected) |
 | `*.svg` | component icons (experimental, see [icons.md](icons.md)) |
@@ -102,6 +103,7 @@ src_component/Notice/Notice.html.twig   →  <twig:Notice:Notice />   (Notice/in
 - A template next to a PHP file of the same name belongs to that class and is **no component**: `Page/Homepage/HomepageAction.html.twig` next to `HomepageAction.php` is not `<twig:Page:Homepage:HomepageAction>`.
 - No `{{ controller }}`: name the controller yourself, `{{ stimulus_controller('Notice--Notice') }}`. Inside a class component, `controller` in an embedded anonymous component is the parent's.
 - With `metadata_cache: true`, a new anonymous component or asset needs `cache:clear`; `debug:sdc` lists them `(anonymous)` after a rebuild.
+- **Partials**: a template whose *file name* starts with `_` (`Feed/_row.html.twig`, `Feed/_stream.html.twig`) is an ordinary template, not a component — `include('Feed/_row.html.twig')`, `$twig->render('Feed/_stream.html.twig')`. `<twig:Feed:_row>` does not exist, a `_row.css` is never loaded; components a partial renders get their assets as usual. Only the file name counts, a `_partials/` directory still holds components. Same convention as Sass partials.
 
 ## Project structure convention
 
@@ -160,3 +162,4 @@ Migrate `UI/` leaves first: fewest inbound references, each one shrinks the glob
 | Template next to the class ignored | an explicit `template:` wins → remove it or the file |
 | `Alert.css` present but nothing injected | name mismatch (`alert.css`), or the component never rendered on that page |
 | Anonymous component renders, its CSS does not | template in `templates/components/` → move to `ux_components_dir` |
+| `Unknown component "Feed:_row"` | `_`-prefixed templates are partials → `include()` it |

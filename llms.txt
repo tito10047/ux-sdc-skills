@@ -1,16 +1,16 @@
 # UX SDC Agent Skills
 
-> AI agent skill for tito10047/ux-sdc 1.0: Single Directory Components for Symfony UX. One directory per component holding its PHP class, Twig template, CSS, JS, Stimulus controller and icons; the bundle auto-registers the component, maps the template by file location, and injects only the assets of components actually rendered. Symfony 6.4/7.x/8.x, Symfony UX 2.20+ and 3.x, PHP 8.1+.
+> AI agent skill for tito10047/ux-sdc 1.0: Single Directory Components for Symfony UX. One directory per component holding its PHP class, Twig template, CSS or SCSS, JS, Stimulus controller and icons; the bundle auto-registers the component, maps the template by file location, and injects only the assets of components actually rendered. Symfony 6.4/7.x/8.x, Symfony UX 2.20+ and 3.x, PHP 8.1+.
 
 ## Documentation
 
 - [UX SDC](skills/ux-sdc/SKILL.md): Overview, five-step setup, the rules that prevent most failures (structure, assets, Stimulus, tooling), creating a component, quick reference, which reference to read when
 - [Setup](skills/ux-sdc/references/setup.md): Requirements, Flex recipe, manual installation, full `ux_sdc` configuration, `metadata_cache`, what the bundle prepends into Twig/AssetMapper/TwigComponent, parameters, CSP nonces, removal
 - [Components](skills/ux-sdc/references/components.md): `#[AsSdcComponent]` and one attribute per class, naming, co-located files, templates, where components can live, anonymous components, the UI/Layout/Page structure with page-local nesting, composition, migrating classic components
-- [Assets](skills/ux-sdc/references/assets.md): What a page gets, `#[Asset]` (types, attributes, priority), ES modules and relative imports, fonts and images, deduplication, unlayered component CSS and cascade layers, design tokens, vendor libraries
+- [Assets](skills/ux-sdc/references/assets.md): What a page gets, `#[Asset]` (types, attributes, priority), `#[Asset(component:)]` for components inserted later, `AssetRegistry::isolate()`, Sass stylesheets through sass-bundle, ES modules and relative imports, fonts and images, deduplication, unlayered component CSS and cascade layers, design tokens, vendor libraries
 - [Stimulus](skills/ux-sdc/references/stimulus.md): The `controller` variable and its derivation, building attributes, targets and actions on nested components via `{{ ...spread }}`, what capitals in controller names break (value callbacks, outlet properties), outlets, controller paths
-- [Live Components and Turbo](skills/ux-sdc/references/live-and-turbo.md): The loader controller, Live components in SDC directories, the `X-SDC-Assets` header, Turbo Drive/Frames/Streams, deferred components, limitations
-- [Maker](skills/ux-sdc/references/maker.md): `make:sdc-component` options, generated files, nesting, `--action` pages (derived route, detected layout), the page workflow, MakerBundle's non-interactive warning, PHP reserved words
+- [Live Components and Turbo](skills/ux-sdc/references/live-and-turbo.md): The loader controller the bundle attaches to `<body>`, Live components in SDC directories, the `X-SDC-Assets` header, Turbo Drive/Frames/Streams, deferred components, limitations
+- [Maker](skills/ux-sdc/references/maker.md): `make:sdc-component` options, `--css-layer`, generated files, nesting, `--action` pages (derived route, detected layout), the page workflow, MakerBundle's non-interactive warning, the PHP reserved words it refuses
 - [Icons](skills/ux-sdc/references/icons.md): Component-local SVG icons (experimental): compile-time rewrite of bare names, `sdc:` full names, `ux:sdc:icons:import`, configuration, cache
 - [Diagnostics](skills/ux-sdc/references/diagnostics.md): `debug:sdc`, the web profiler panel, log messages, stale metadata cache and missing `sdc_metadata.php`, testing, internal services, symptom table
 - [Upgrade from 0.4](skills/ux-sdc/references/upgrade-from-0.4.md): Behaviour that differs on ux-sdc 0.4, breaking changes of 1.0, configuration to delete after upgrading

@@ -14,13 +14,15 @@ Read this when a component appears unstyled after a Live re-render, inside a Tur
 
 ## The loader controller
 
-A fragment response (Live re-render, Turbo Frame, Turbo Stream, htmx partial) has no `<head>` to patch, so its component assets travel in the `X-SDC-Assets` header and a Stimulus controller shipped with the bundle appends the missing `<link>`/`<script>` to `<head>`. Attach it **once, on `<body>`** (it must connect before the Live components it watches):
+A fragment response (Live re-render, Turbo Frame, Turbo Stream, htmx partial) has no `<head>` to patch, so its component assets travel in the `X-SDC-Assets` header and a Stimulus controller shipped with the bundle appends the missing `<link>`/`<script>` to `<head>`.
+
+**The bundle attaches it itself**: every page with the placeholder gets `data-controller="tito10047--ux-sdc--sdc-loader"` added to its `<body>` tag, next to controllers already there. Nothing is added when the page already names the loader anywhere, has no `<body>` or no placeholder, is a fragment, StimulusBundle is missing, or `ux_sdc.stimulus.attach_loader: false`. Then attach it yourself, once:
 
 ```twig
 <body {{ stimulus_controller(sdc_loader_controller) }}>
 ```
 
-Flex enables it in `assets/controllers.json` (`@tito10047/ux-sdc` → `sdc_loader`, eager); without Flex add that entry. It depends only on Stimulus and reacts to `live:connect` / `live:disconnect` (hooking `render:started`) and `turbo:before-fetch-response`; it does nothing without Live or Turbo. New elements get the page's CSP nonce (read from an existing `script[nonce]` / `link[nonce]`, or Turbo's `<meta name="csp-nonce">`). Without the loader, a component that first appears through a fragment renders unstyled — the pattern is not optional for modals, lazily revealed panels and deferred components.
+Attached twice it still listens once. Flex enables the controller in `assets/controllers.json` (`@tito10047/ux-sdc` → `sdc_loader`, eager); without Flex add that entry, or nothing connects. It depends only on Stimulus and reacts to `live:connect` / `live:disconnect` (hooking `render:started`) and `turbo:before-fetch-response`; it does nothing without Live or Turbo. New elements get the page's CSP nonce (read from an existing `script[nonce]` / `link[nonce]`, or Turbo's `<meta name="csp-nonce">`). Without the loader (entry missing from `controllers.json`, or `attach_loader: false` and nothing attached), a component that first appears through a fragment renders unstyled — modals, lazily revealed panels, deferred components.
 
 ## Live component in an SDC directory
 
@@ -92,7 +94,8 @@ The spinner is in the initial response (its CSS in `<head>`); `Metrics.css` arri
 ## Limitations
 
 - Fragments render before their stylesheets load; a brief unstyled flash is possible (neither Live nor Turbo waits).
-- Turbo Streams over WebSocket/SSE (Mercure, `<turbo-stream-source>`) carry no headers: a component first appearing that way is unstyled unless the page has its assets.
+- Turbo Streams over WebSocket/SSE (Mercure, `<turbo-stream-source>`) carry no headers: a component first appearing that way is unstyled unless a component on the page names it with `#[Asset(component: FeedItem::class)]` (see [assets.md](assets.md#assets-of-components-inserted-later-assetcomponent)).
+- Cached fragments (`{% cache %}`, cache pools, HTTP-cached sub-requests) register assets only when rendered, not when served from the cache; render components outside the cached part or name them with `#[Asset(component:)]`.
 - `StreamedResponse`: components rendered while streaming register after `kernel.response`; no assets.
 - ESI fragments are separate main requests; their assets never reach the including page. `render(controller())` sub-requests are fine.
 
@@ -100,7 +103,8 @@ The spinner is in the initial response (its CSS in `<head>`); `Metrics.css` arri
 
 | Symptom | Check → fix |
 |---|---|
-| Unstyled after a Live re-render / in a frame | Network tab: header present but no `<link>` added → loader not on `<body>`; header absent → no component with assets rendered, or not recognised as a fragment (see table) |
+| Unstyled after a Live re-render / in a frame | Network tab: header present but no `<link>` added → loader not connected (`@tito10047/ux-sdc` missing from `controllers.json`, `attach_loader: false` without manual attach, no StimulusBundle); header absent → no component with assets rendered, or not recognised as a fragment (see table) |
+| Component appended over SSE / Mercure unstyled | no HTTP response → `#[Asset(component: …)]` on a component of the page |
 | Works on first render, unstyled when first shown later (modal, panel, `defer`) | the loader is mandatory for this |
 | Stylesheet gone after a Drive visit | intended `data-turbo-track="dynamic"`; render the component on that page or opt the asset out |
 | 502 *upstream sent too big header* | header over the proxy buffer → raise `fastcgi_buffer_size` / `proxy_buffer_size` |

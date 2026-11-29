@@ -10,13 +10,13 @@ Read this before running `make:sdc-component`, when a generated page 404s or ren
 - `--action`: a routed page
 - The page workflow
 - Non-interactive mode prints a warning
-- Names PHP rejects
+- Names PHP rejects (the maker refuses them)
 - Problems
 
 ## Command and options
 
 ```bash
-php bin/console make:sdc-component [name] [--stimulus] [--action] [--route-path=PATH] [--layout=TEMPLATE]
+php bin/console make:sdc-component [name] [--stimulus] [--action] [--route-path=PATH] [--layout=TEMPLATE] [--css-layer=LAYER]
 ```
 
 | Option | Effect |
@@ -26,6 +26,7 @@ php bin/console make:sdc-component [name] [--stimulus] [--action] [--route-path=
 | `--action` | also a routed page: `<Name>Action.php` + `<Name>Action.html.twig`. Asked interactively (default no). |
 | `--route-path=/x` | route path instead of the derived one; implies `--action`; must start with `/`. |
 | `--layout=admin.html.twig` | template the page extends instead of the detected one; implies `--action`. |
+| `--css-layer=components` | wrap the generated CSS rule in `@layer components { … }` (`components.ui` for a sublayer); default from `ux_sdc.maker.css_layer`; `--css-layer=` (empty) forces no layer. Declare the layer order in the application's styles yourself. |
 
 Needs `symfony/maker-bundle` and `component_namespace`. The maker stops before writing anything when `component_namespace` is null, not autoloaded, or mapped by Composer to another directory than `ux_components_dir` — the message names the setting to fix.
 
@@ -37,7 +38,7 @@ Needs `symfony/maker-bundle` and `component_namespace`. The maker stops before w
 |---|---|
 | `Alert.php` | `#[AsSdcComponent] final class Alert {}` in `App\Component\UI\Alert` |
 | `Alert.html.twig` | `<div {{ attributes.defaults({class: 'alert'}).defaults(stimulus_controller(controller)) }}>` with a Twig comment (the `.defaults(stimulus_controller(controller))` part only with `--stimulus`) |
-| `Alert.css` | `.alert { }` — **unlayered**, kebab-cased class (`DatePicker` → `.date-picker`); see [assets.md](assets.md#component-css-and-cascade-layers) |
+| `Alert.css` | `.alert { }` — **unlayered** by default, kebab-cased class (`DatePicker` → `.date-picker`); wrapped in `@layer X { }` with `--css-layer` / `maker.css_layer`; see [assets.md](assets.md#component-css-and-cascade-layers) |
 | `Alert_controller.js` | `/* stimulusFetch: 'lazy' */`, empty `connect()`, a comment that `…ValueChanged()` does not fire for the capitalised name |
 
 The generated code is not covered by the bundle's BC promise; edit it freely.
@@ -107,28 +108,33 @@ The page ships exactly `Homepage.css` + `Hero.css` + `Projects.css` + `CTA.css`.
 
 MakerBundle prints this for **every** `make:*` command run with `--no-interaction`, `-n`, or without a TTY (scripts, CI, agents). Nothing is skipped: the files are generated as the flags say; without `--stimulus` / `--action` there is no controller and no page. Ignore it; do not rerun interactively or add flags because of it.
 
-## Names PHP rejects
+## Names PHP rejects (the maker refuses them)
 
-The last segment becomes the class name and is **not validated** (`Str::asClassName()` only). A PHP keyword or reserved type name is written as `final class List` and the first request, `cache:clear` or `lint:container` fails:
+The last segment becomes the class name, and the class, directory and files share it. A PHP keyword or reserved type name would be `final class List`, which breaks every command and page (every class in `ux_components_dir` is a service). The maker **refuses it before writing anything** — as an argument and at its own name prompt, which asks again:
 
 ```
-PHP Parse error: syntax error, unexpected token "list", expecting identifier
-PHP Fatal error: Cannot use "String" as a class name as it is reserved
+"List" is a reserved keyword and thus cannot be used as class name in PHP. The class of a component is
+named like its directory and its files (List/List.php, List.html.twig, List.css), so the component needs another name.
 ```
+
+Pick another name up front rather than discover it there:
 
 | Rejected (any case) | |
 |---|---|
 | Keywords | `Abstract` `And` `Array` `As` `Break` `Callable` `Case` `Catch` `Class` `Clone` `Const` `Continue` `Declare` `Default` `Die` `Do` `Echo` `Else` `ElseIf` `Empty` `EndDeclare` `EndFor` `EndForeach` `EndIf` `EndSwitch` `EndWhile` `Eval` `Exit` `Extends` `Final` `Finally` `Fn` `For` `Foreach` `Function` `Global` `Goto` `If` `Implements` `Include` `InstanceOf` `InsteadOf` `Interface` `Isset` `List` `Match` `Namespace` `New` `Or` `Print` `Private` `Protected` `Public` `Readonly` `Require` `Return` `Static` `Switch` `Throw` `Trait` `Try` `Unset` `Use` `Var` `While` `Xor` `Yield` |
 | Reserved types | `Bool` `False` `Float` `Int` `Iterable` `Mixed` `Never` `Null` `Object` `Parent` `Self` `String` `True` `Void` |
 
-Use `ItemList`, `TodoList`, `StringField`, `DefaultLayout`, `ClassBadge`, `Switcher`. `Enum`, `Resource`, `Numeric` are accepted. A reserved word as a *directory* segment (`UI:List:Items`) compiles on PHP 8 but confuses readers — avoid it too. Delete the generated directory before retrying with another name.
+Use `ItemList`, `TodoList`, `StringField`, `DefaultLayout`, `ClassBadge`, `Switcher`. `Enum`, `Resource`, `Numeric` are accepted. A reserved word as a *directory* segment (`UI:List:Item`) is accepted and compiles on PHP 8. A class written by hand with such a name (no maker) still fails with *unexpected token "list", expecting identifier* / *Cannot use "String" as a class name as it is reserved*.
 
 ## Problems
 
 | Symptom | Cause → fix |
 |---|---|
 | `[WARNING] … not meant to be run in non-interactive mode` | MakerBundle, harmless |
-| Generated class: *unexpected token "list"* / *Cannot use "String" as a class name* | reserved word → rename |
+| *"X" is a reserved keyword and thus cannot be used as class name* | the maker refused a reserved word → another name |
+| Hand-written class: *unexpected token "list"* / *Cannot use "String" as a class name* | reserved word → rename class, directory and files |
+| *The cascade layer "…" is not a layer name* | `--css-layer` / `maker.css_layer` must be CSS identifiers, dots for sublayers |
+| *The "name" argument is required in non-interactive mode* | pass the name with `--no-interaction` |
 | Page 404s | route not loaded → `config/routes/ux_sdc.yaml` (or `routing.controllers` on 7.4+); `debug:router app_homepage`; `ux_sdc.routing.enabled` not `false` |
 | *The action template has no layout to extend* | neither `layout.html.twig` nor `base.html.twig` → `--layout=` |
 | *has none of the blocks "content", "body"* | add one to the layout or `--layout=` |

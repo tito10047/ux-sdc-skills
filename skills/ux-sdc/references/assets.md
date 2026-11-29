@@ -6,6 +6,9 @@ Read this when declaring a stylesheet, script, font or image for a component, wh
 
 - What a page gets
 - `#[Asset]`
+- Assets of components inserted later: `#[Asset(component: …)]`
+- Components rendered outside the page: `AssetRegistry::isolate()`
+- Sass stylesheets (`Alert.scss`)
 - Scripts are ES modules
 - Fonts and images
 - Priority and deduplication
@@ -26,7 +29,7 @@ plus a `Link: <…>; rel="preload"; as="style"` header for stylesheets and class
 
 ## `#[Asset]`
 
-Repeatable, `TARGET_CLASS`, composes with any component attribute. For assets that are **not** co-located; it does not switch discovery on or off.
+Repeatable, `TARGET_CLASS`, composes with any component attribute. For assets that are **not** co-located; it does not switch discovery on or off. A path ending in `.scss` is a stylesheet (see [Sass](#sass-stylesheets-alertscss)).
 
 ```php
 use Tito10047\UX\Sdc\Attribute\Asset;
@@ -58,6 +61,46 @@ A path whose extension tells no type (`https://fonts.googleapis.com/css2?family=
 #[Asset('UI/Hero/Inter.woff2')]
 final class Hero {}
 ```
+
+## Assets of components inserted later: `#[Asset(component: …)]`
+
+A component that reaches the page without a response of its own — an item appended by a Turbo Stream over SSE/Mercure, a modal a Live action opens for the first time, markup a `fetch()` inserts, a fragment served from a cache — brings no `X-SDC-Assets` header. The component already on the page names it, and its assets come along:
+
+```php
+#[AsSdcComponent]
+#[Asset(component: FeedItem::class)]
+#[Asset(component: 'Page:Leaderboard:Feed:Modal')]   // by name; anonymous components too
+final class Feed {}
+```
+
+Every asset of `FeedItem` is loaded with `Feed`: co-located files, its `#[AsSdcComponent]` and `#[Asset]` ones, with their types, priorities and attributes, and recursively those it names (each component followed once, so two may name each other). `component` takes no `path`, `type`, `priority` or `attributes` (constructor exception). Only assets come along — nothing is rendered, the named component's controller is loaded by the `data-controller` the inserted markup brings. A name no class or anonymous component stands for is a ⚠ in `debug:sdc` and a debug log; `debug:sdc` shows such assets with source `#[Asset(component)]`.
+
+## Components rendered outside the page: `AssetRegistry::isolate()`
+
+Every component rendered while the request is handled registers its assets, wherever the markup ends up: `renderView()` into a PDF, an export, a string a service keeps — all would add their CSS to the page. Wrap such rendering in `isolate()` (public API, through the `Tito10047\UX\Sdc\Service\AssetRegistry` service; the rest of the class is `@internal`):
+
+```php
+$html = $this->assetRegistry->isolate(fn (): string => $this->twig->render('invoice/pdf.html.twig', ['invoice' => $invoice]));
+```
+
+It returns what the callback returns, drops what was registered inside (also when it throws), keeps what was registered before, and nests. `TemplatedEmail` bodies are isolated automatically (in the request and in a Messenger worker); a component styling an e-mail does it inline.
+
+## Sass stylesheets (`Alert.scss`)
+
+With `symfonycasts/sass-bundle` 0.10+ installed and enabled, `Alert.scss` next to `Alert.php` (or next to an anonymous component's template) is loaded like `Alert.css`. Nothing to configure (`ux_sdc.sass: false` turns it off):
+
+- The bundle adds `<ux_components_dir>/**/*.scss` to `symfonycasts_sass.root_sass` next to the application's roots (sass-bundle's default `assets/styles/app.scss` is kept when the application sets none; an entry already listing the directory is respected).
+- Partials `_*.scss` of the directory (and every `.scss` under a `_folder/`) are kept out of the asset map.
+- `Alert.scss` is loaded by its logical path; sass-bundle serves it compiled under a `.css` public path.
+- Compiling is sass-bundle's: `bin/console sass:build [--watch]`; `asset-map:compile` runs it on deploy. An uncompiled file fails like an uncompiled `app.scss` (sass-bundle asks for `sass:build`).
+
+```scss
+// UI/Alert/Alert.scss — UI/Alert/_tokens.scss holds $gap
+@use 'tokens';
+.alert { padding: tokens.$gap; }
+```
+
+Rules: `Alert.scss` **wins** over an `Alert.css` next to it (`debug:sdc` reports the `.css` as not loaded — remove one). Only `.scss` under `ux_components_dir` is compiled for components; one elsewhere is not loaded (add it to `root_sass` yourself and declare `#[Asset('…/Alert.scss')]`). Without sass-bundle or with `sass: false`, a `.scss` is not loaded and `debug:sdc` says what to install; an `Alert.css` next to it loads as usual. The bundle runs no compiler of its own; TypeScript and other languages are not discovered.
 
 ## Scripts are ES modules
 
@@ -136,3 +179,10 @@ final class DatePicker {}
 | Stylesheet disappears after a Turbo visit | `data-turbo-track="dynamic"` — intended, see [live-and-turbo.md](live-and-turbo.md) |
 | CSP blocks the injected tags | set `csp_nonce_provider`, see [setup.md](setup.md#csp-nonces) |
 | Templates visible under `/assets/` | `exclude_templates_from_asset_map: false` → `debug:asset-map \| grep twig` should print nothing |
+| `Alert.scss` not loaded; `debug:sdc`: *nothing compiles it* | `symfonycasts/sass-bundle` < 0.10, missing or disabled, or `ux_sdc.sass: false` |
+| `Alert.scss` outside `ux_components_dir` not loaded | only the component directory is a Sass root → move it, or add to `root_sass` + `#[Asset]` |
+| sass-bundle: *run sass:build* | component Sass not compiled yet → `bin/console sass:build --watch` |
+| `.css` next to a `.scss` reported as not loaded | `.scss` wins → delete one of the two |
+| PDF / export / cached fragment pulls component CSS into the page, or lacks it | wrap in `AssetRegistry::isolate()`; for cached or streamed markup name the component with `#[Asset(component: …)]` |
+| *An #[Asset] naming the component … takes no path, type, priority or attributes* | `component:` is exclusive |
+| ⚠ component named by `#[Asset(component:)]` not found | wrong class or name; use the `<twig:…>` name or the FQCN |

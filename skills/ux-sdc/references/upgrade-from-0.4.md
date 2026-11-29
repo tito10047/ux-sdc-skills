@@ -19,6 +19,9 @@ Read this only when `composer show tito10047/ux-sdc` reports a version below 1.0
 | Component scripts | classic `<script src>`; `import` failed | ES modules |
 | Live re-render assets | `X-SDC-Assets-CSS` / `X-SDC-Assets-JS`, comma-separated paths, Live only, exact `Accept` match; scripts inserted classic, no attributes, no nonce | one JSON `X-SDC-Assets` header, also Turbo Frames/Streams and partials |
 | Turbo Frames / Streams | unsupported: a component first appearing in a frame arrived unstyled | header + loader |
+| Loader controller | attached by hand on `<body>` | attached by the bundle to every page with the placeholder (`stimulus.attach_loader`); a manual attach is kept |
+| Sass next to a component | compile `Alert.scss` to `Alert.css` yourself | `Alert.scss` loaded through sass-bundle 0.10+ |
+| `#[Asset(component:)]`, `AssetRegistry::isolate()`, `_`-prefixed partials, `--css-layer`, reserved-word check in the maker | absent | present |
 | `#[Asset]` types | anything but `.css` became a `<script>` (a `.woff2` too); other `type` values dropped silently | `css`/`js`/`font`/`image`, validated |
 | Metadata pipeline | by environment name: only `dev` resolved on render, everything else used the cache | `metadata_cache: auto` = `!kernel.debug` |
 | Co-located file naming | by bare file name; a file outside the asset map got a broken `<link>` (404, no message); a namespaced Twig path produced a wrong template name | by Twig name / AssetMapper logical path; a file without one is left out and reported |

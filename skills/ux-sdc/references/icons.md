@@ -80,7 +80,7 @@ ux_icons:
         sdc: { icon_attributes: { class: 'icon' } }
 ```
 
-ux-icons' cache, `ignore_not_found` and `default_icon_attributes` apply. ux-icons 3 includes component icons in `cache:warmup` / `ux:icons:warm-cache`; on 2.x an icon is cached on first render.
+ux-icons' cache, `ignore_not_found` and `default_icon_attributes` apply. ux-icons 3 includes component icons in `cache:warmup` / `ux:icons:warm-cache`; on 2.x an icon is cached on first render. In debug, component icons are read from their file on every render, so an edited SVG shows at once; an edited *global* icon in `assets/icons/` still needs `bin/console cache:pool:clear .ux_icons.cache`.
 
 ## Pattern: component-local icons
 
@@ -95,3 +95,4 @@ Keep names generic inside the component (`icon`, `close`, `arrow`): the full nam
 | Borrowed icon broke | its component directory was renamed → use `assets/icons/` for shared icons |
 | `… is neither a component nor a directory inside …` | pass `UI/Alert` or the exact name `UI:Alert:Alert` |
 | `ux:sdc:icons:import` missing from `list` | no Iconify service (ux-icons too old or bundle off) |
+| Edited SVG not showing | component icon: a stale compiled template (`cache:clear`); global icon: `cache:pool:clear .ux_icons.cache` |

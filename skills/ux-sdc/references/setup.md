@@ -22,7 +22,7 @@ Read this when installing the bundle, when `config/packages/ux_sdc.yaml` needs a
 | PHP | 8.1+ |
 | Symfony | 6.4, 7.x, 8.x, with TwigBundle and AssetMapper (Webpack Encore is not supported) |
 | `symfony/ux-twig-component` | ^2.20 \| ^3.0 (keep both ranges when touching the bundle's `composer.json`) |
-| Optional | `symfony/stimulus-bundle` (component controllers), `symfony/ux-live-component`, `symfony/maker-bundle` (`make:sdc-component`), `symfony/ux-icons` ^2.36.1 \| ^3.0 (component icons) |
+| Optional | `symfony/stimulus-bundle` (component controllers, loader), `symfony/ux-live-component`, `symfony/maker-bundle` (`make:sdc-component`), `symfonycasts/sass-bundle` ^0.10 (`Alert.scss`), `symfony/ux-icons` ^2.36.1 \| ^3.0 (component icons) |
 
 ## Installation with the Flex recipe
 
@@ -32,10 +32,7 @@ composer require tito10047/ux-sdc
 
 The recipe (proposed to `symfony/recipes-contrib`; needs `extra.symfony.allow-contrib: true`) registers the bundle, creates `config/packages/ux_sdc.yaml` (`src_component/` ↔ `App\Component`), `config/routes/ux_sdc.yaml` (`type: ux_sdc` route import) and `src_component/`, adds `{{ render_component_assets() }}` after `{{ importmap('app') }}` in `templates/base.html.twig`, and enables the loader controller in `assets/controllers.json`.
 
-Two steps stay manual, and the recipe prints them:
-
-1. The Composer PSR-4 entry (step 2 below) and `composer dump-autoload`.
-2. For Live Components or Turbo: `<body {{ stimulus_controller(sdc_loader_controller) }}>`.
+One step stays manual, and the recipe prints it: the Composer PSR-4 entry (step 2 below) and `composer dump-autoload`. The loader controller is attached to `<body>` by the bundle itself (see [live-and-turbo.md](live-and-turbo.md#the-loader-controller)).
 
 Before adding anything to an existing project, check `symfony.lock` for `tito10047/ux-sdc`, `config/packages/ux_sdc.yaml` and the `render_component_assets()` line in `base.html.twig`. A second placeholder is harmless (assets go to the first one) but noise.
 
@@ -79,7 +76,7 @@ Before adding anything to an existing project, check `symfony.lock` for `tito100
 
    On Symfony 7.4+ a `config/routes.yaml` with `resource: routing.controllers` loads them too; having both registers each route once.
 
-Nothing else: Twig paths, AssetMapper paths (templates excluded) and Stimulus controller paths are added by the bundle.
+Nothing else: Twig paths, AssetMapper paths (templates excluded), Stimulus controller paths, the loader on `<body>` and, with sass-bundle, the Sass root are added by the bundle. Check with `php bin/console debug:sdc`, which reports a missing `component_namespace` under *Setup*.
 
 ## Configuration reference
 
@@ -101,8 +98,13 @@ ux_sdc:
     exclude_templates_from_asset_map: true
     stimulus:
         enabled: true          # add ux_components_dir to the Stimulus controller paths; false also works
+        attach_loader: true    # put the loader controller on <body> of every page with the placeholder (needs StimulusBundle)
     routing:
         enabled: true          # the `ux_sdc` route import and routing.controllers (7.4+); false also works
+    sass:
+        enabled: true          # with symfonycasts/sass-bundle 0.10+: compile and load Alert.scss; false also works
+    maker:
+        css_layer: null        # e.g. 'components': make:sdc-component wraps the generated CSS in @layer; --css-layer overrides
     icons:                     # experimental; effective only with symfony/ux-icons >= 2.36.1 enabled
         enabled: true
         subdir: ''             # 'icons' → <Component>/icons/<name>.svg
@@ -139,7 +141,11 @@ framework:
         paths:
             - '<ux_components_dir>'          # CSS/JS addressed as UI/Alert/Alert.css
             - '<bundle>/assets/controllers': '@tito10047/ux-sdc'
-        excluded_patterns: ['<ux_components_dir>/*.twig']   # unless exclude_templates_from_asset_map: false
+        excluded_patterns:
+            - '<ux_components_dir>/*.twig'          # unless exclude_templates_from_asset_map: false
+            - '<ux_components_dir>/{*/,}_*.scss'    # Sass partials, with sass-bundle
+symfonycasts_sass:                                   # with sass-bundle 0.10+, unless the directory is listed already
+    root_sass: ['%kernel.project_dir%/assets/styles/app.scss', '<ux_components_dir>/**/*.scss']
 twig_component:
     defaults:
         'App\Component\': { template_directory: '' }
@@ -171,14 +177,14 @@ Any service implementing `Tito10047\UX\Sdc\Csp\NonceProviderInterface` (`getScri
 
 ## Removing the bundle
 
-`composer remove tito10047/ux-sdc` reverts the recipe only. Before removing, take out `{{ stimulus_controller(sdc_loader_controller) }}` (else *Variable "sdc_loader_controller" does not exist*), a hand-added `render_component_assets()`, and move the components out of `ux_components_dir` or turn them into plain Twig components. Then delete `config/packages/ux_sdc.yaml`, `config/routes/ux_sdc.yaml` and the `@tito10047/ux-sdc` entry of `assets/controllers.json` if left behind.
+`composer remove tito10047/ux-sdc` reverts the recipe only. Before removing, take out a hand-attached `{{ stimulus_controller(sdc_loader_controller) }}` (else *Variable "sdc_loader_controller" does not exist*), a hand-added `render_component_assets()`, and move the components out of `ux_components_dir` or turn them into plain Twig components. Then delete `config/packages/ux_sdc.yaml`, `config/routes/ux_sdc.yaml` and the `@tito10047/ux-sdc` entry of `assets/controllers.json` if left behind.
 
 ## Setup problems
 
 | Symptom | Cause → fix |
 |---|---|
 | No component is found by Twig | `component_namespace` null, or PSR-4 mismatch between `composer.json` and `ux_components_dir` → make them one pair, `composer dump-autoload` |
-| `{{ controller }}` undefined everywhere | `component_namespace` null |
+| `{{ controller }}` undefined everywhere, `debug:sdc` ⚠ under *Setup* | `component_namespace` null (only anonymous components work) |
 | Components render with the wrong template | two Twig paths overlap, or your `twig_component.defaults` redeclares the namespace |
 | New `src_component/` not seen in prod | directory created after the container was built → `cache:clear` |
 | `make:sdc-component` stops with a settings hint | `component_namespace` not set, not autoloaded, or mapped elsewhere than `ux_components_dir` |

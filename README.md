@@ -10,10 +10,10 @@ Give your coding agent accurate knowledge of how SDC components are discovered, 
 |---|---|
 | Setup | `ux_components_dir` ↔ `component_namespace` PSR-4 pairing, the `render_component_assets()` placeholder after the import map, the route import, the full `ux_sdc` configuration, `metadata_cache`, CSP nonces |
 | Components | one attribute per class, name derivation (`App\Component\UI\Alert\Alert` → `<twig:UI:Alert:Alert />`), exact-filename discovery, anonymous components, the `UI/` / `Layout/` / `Page/` structure with page-local nesting, migration |
-| Assets | `#[Asset]` (css/js/font/image, priority, attributes), ES module scripts and relative imports, unlayered component CSS vs cascade layers, design tokens, vendor libraries, what a page gets |
+| Assets | `#[Asset]` (css/js/font/image, priority, attributes), `#[Asset(component:)]` for components inserted later, `AssetRegistry::isolate()`, Sass through sass-bundle, ES module scripts and relative imports, unlayered component CSS vs cascade layers, design tokens, vendor libraries |
 | Stimulus | `{{ controller }}` without trait or interface, targets on nested `<twig:…>` via `{{ ...spread }}`, what capitals in controller names break (value callbacks, outlet properties), controller paths |
-| Live Components & Turbo | the loader on `<body>`, the `X-SDC-Assets` header, Turbo Drive `data-turbo-track`, Frames and Streams, deferred components |
-| Maker | `make:sdc-component` and `--action` pages (derived route, detected layout), the page workflow, MakerBundle's harmless `--no-interaction` warning, PHP reserved words a component must not be named after |
+| Live Components & Turbo | the loader the bundle attaches to `<body>`, the `X-SDC-Assets` header, Turbo Drive `data-turbo-track`, Frames and Streams, SSE, deferred components |
+| Maker | `make:sdc-component` and `--action` pages (derived route, detected layout), `--css-layer`, the page workflow, MakerBundle's harmless `--no-interaction` warning, the PHP reserved words it refuses |
 | Icons | component-local SVG icons (experimental): bare names rewritten at compile time, `sdc:` full names, `ux:sdc:icons:import` |
 | Diagnostics | `debug:sdc` first (also for Stimulus wiring), the profiler panel, log messages, stale metadata cache in prod, testing, a symptom table |
 | Upgrade | everything that differs on ux-sdc 0.4 and what to change for 1.0 |
@@ -47,7 +47,7 @@ skills/ux-sdc/
 └── references/                   One file per domain, loaded on demand; each has a table of contents and a symptom table
     ├── setup.md                  Installation, configuration reference, metadata_cache, CSP, what the bundle prepends
     ├── components.md             Attributes, naming, co-located files, templates, anonymous components, structure, migration
-    ├── assets.md                 #[Asset], ES modules and imports, fonts/images, priority, cascade layers, patterns
+    ├── assets.md                 #[Asset], #[Asset(component:)], isolate(), Sass, ES modules, fonts/images, cascade layers
     ├── stimulus.md               {{ controller }}, nested targets via spread, capitals (values, outlets), controller paths
     ├── live-and-turbo.md         Loader controller, X-SDC-Assets header, Turbo Drive/Frames/Streams, deferred components
     ├── maker.md                  make:sdc-component, --action pages, the page workflow, warnings, names PHP rejects

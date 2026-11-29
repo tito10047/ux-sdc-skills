@@ -22,9 +22,9 @@ php bin/console debug:sdc --strict          # exit 1 on any problem, for CI (new
 APP_ENV=prod php bin/console debug:sdc      # what the build-time cache holds — a stale cache shows here
 ```
 
-It reads the metadata the pages use, lists anonymous components `(anonymous)` and bundle components, and flags: a co-located file outside every Twig/AssetMapper path, an asset path the asset map does not know, a missing template, a template using `{{ controller }}` with no such registered controller. Props and hooks: `debug:twig-component`. Stimulus wiring: **this command**, not `debug:config stimulus` (which never lists the component directory).
+It reads the metadata the pages use, lists anonymous components `(anonymous)` and bundle components, reports a missing `component_namespace` under *Setup* (no class registered, no `{{ controller }}`, no routes; fails `--strict`), and flags: a co-located file outside every Twig/AssetMapper path, an asset path the asset map does not know, a missing template, a template using `{{ controller }}` with no such registered controller, an `Alert.scss` nothing compiles, a `.css` shadowed by a `.scss`, an `#[Asset(component:)]` naming no component. Props and hooks: `debug:twig-component`. Stimulus wiring: **this command**, not `debug:config stimulus` (which never lists the component directory).
 
-JSON per component: `name`, `class` (null when anonymous), `template {name, origin: co-located|explicit|method|default|anonymous|renderer, found}`, `assets[] {path, public_path, type, source: discovered|#[Asset]|#[AsSdcComponent], priority, attributes, mapped}`, `stimulus_controller {name, set_by_component, used, registered}`, `routes[] {name, path}`, `problems[]`; top-level `metadata_cache`.
+JSON: top-level `metadata_cache` and `setup {component_namespace, ux_components_dir, problems}`; per component: `name`, `class` (null when anonymous), `template {name, origin: co-located|explicit|method|default|anonymous|renderer, found}`, `assets[] {path, public_path, type, source: discovered|#[Asset]|#[AsSdcComponent]|#[Asset(component)], priority, attributes, mapped}`, `stimulus_controller {name, set_by_component, used, registered}`, `routes[] {name, path}`, `problems[]`.
 
 ## Web profiler panel
 
@@ -89,7 +89,8 @@ All `@internal`; never inject or call them.
 | `EventListener\AssetResponseListener` | `kernel.response` (priority 64): tags, `Link` headers, or `X-SDC-Assets` |
 | `Service\ComponentMetadataResolver`, `Runtime\SdcMetadataRegistry` | resolve metadata on render / read `sdc_metadata.php` |
 | `CompilerPass\AssetComponentCompilerPass` | collects Twig/AssetMapper paths, dumps or deletes the cache |
-| `Service\AssetRegistry` | per-request asset collection, deduplicated |
+| `Service\AssetRegistry` | per-request asset collection, deduplicated; only `isolate()` is public API |
+| `Mailer\AssetIsolatingBodyRenderer` | wraps `TemplatedEmail` rendering in `isolate()` |
 | `Twig\ComponentDirectoryTemplateFinder` | finds anonymous components in `ux_components_dir` |
 | `Icons\*` | component icons |
 
@@ -116,5 +117,6 @@ curl -s http://localhost:8000/ | grep __UX_TWIG_COMPONENT_ASSETS__   # marker st
 | *Failed to resolve module specifier*, *Cannot use import statement*, *#[Asset] … is invalid*, CSS loads but never applies | → [assets.md](assets.md) |
 | Maker warning, parse error in a generated class, page 404 or blank | → [maker.md](maker.md) |
 | Global icon instead of the component's, `component icon … does not exist` | → [icons.md](icons.md) |
-| Nothing found, wrong template, PSR-4 doubts, `lint:container` | → [setup.md](setup.md) |
+| Nothing found, wrong template, PSR-4 doubts, `debug:sdc` ⚠ *Setup*, `lint:container` | → [setup.md](setup.md) |
+| `Alert.scss` not loaded, *run sass:build*, PDF/e-mail/cached fragment and assets | → [assets.md](assets.md) |
 | Anything that only happens on ux-sdc 0.4 | → [upgrade-from-0.4.md](upgrade-from-0.4.md) |
